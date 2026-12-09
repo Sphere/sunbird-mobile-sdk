@@ -53,6 +53,11 @@ interface Sample {
     key: string;
 }
 
+// The mock stores are shared by every test, and ids built from Date.now() alone can repeat within
+// the same millisecond, so one test would read another test's cached value. Add a counter.
+let idSeq = 0;
+const uniqueId = (base: number = Date.now()) => `${base}_${++idSeq}`;
+
 describe('CachedItemStoreImpl', () => {
     let cachedItemStore: CachedItemStoreImpl;
     const container = new Container();
@@ -80,7 +85,7 @@ describe('CachedItemStoreImpl', () => {
             it('should resolve item without saving in cache store', async (done) => {
                 // arrange
                 const mockKeyValueStore = container.get<KeyValueStore>(InjectionTokens.KEY_VALUE_STORE);
-                const now = Date.now();
+                const now = uniqueId();
                 spyOn(mockKeyValueStore, 'setValue').and.callThrough();
 
                 // act
@@ -125,7 +130,7 @@ describe('CachedItemStoreImpl', () => {
                 it('should fetch from server and save in cache store with ttl', (done) => {
                     // arrange
                     const mockKeyValueStore = container.get<KeyValueStore>(InjectionTokens.KEY_VALUE_STORE);
-                    const now = Date.now();
+                    const now = uniqueId();
                     spyOn(mockKeyValueStore, 'setValue').and.callThrough();
 
                     // act
@@ -150,7 +155,7 @@ describe('CachedItemStoreImpl', () => {
                 it('should fetch from initial source and save in cache store with ttl', (done) => {
                     // arrange
                     const mockKeyValueStore = container.get<KeyValueStore>(InjectionTokens.KEY_VALUE_STORE);
-                    const now = Date.now();
+                    const now = uniqueId();
                     spyOn(mockKeyValueStore, 'setValue').and.callThrough();
 
                     // act
@@ -237,7 +242,7 @@ describe('CachedItemStoreImpl', () => {
                 it('should fetch from store and in parallel fetch from server and save in cache store updating ttl', async (done) => {
                     // arrange
                     const mockKeyValueStore = container.get<KeyValueStore>(InjectionTokens.KEY_VALUE_STORE);
-                    const now = Date.now();
+                    const now = uniqueId();
                     spyOn(mockKeyValueStore, 'setValue').and.callThrough();
                     spyOn(mockKeyValueStore, 'getValue').and.callThrough();
 
@@ -278,7 +283,7 @@ describe('CachedItemStoreImpl', () => {
     describe('get()', () => {
         it('should first fetch from server before checking cache', async (done) => {
             // arrange
-            const now1 = Date.now();
+            const now1 = uniqueId();
 
             // act
             const r1 = await cachedItemStore.get<Sample>(
@@ -289,7 +294,7 @@ describe('CachedItemStoreImpl', () => {
                 () => of({ key: 'fromInitial1' })
             ).toPromise();
 
-            const now2 = Date.now() - 100;
+            const now2 = uniqueId(Date.now() - 100);
 
             const r2 = await cachedItemStore.get<Sample>(
                 'sample_id_' + now2,
