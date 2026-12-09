@@ -8,6 +8,7 @@ import {InjectionTokens} from '../../injection-tokens';
 import {SdkConfig} from '../../sdk-config';
 import {CodePushExperimentService} from '../../codepush-experiment';
 import {ProfileSession} from '../../profile';
+import {getTelemetryPlatform} from '../../util/platform/platform-util';
 import Telemetry = SunbirdTelemetry.Telemetry;
 
 @injectable()
@@ -90,7 +91,7 @@ export class TelemetryDecoratorImpl implements TelemetryDecorator {
             pData.ver = this.appInfo.getVersionName();
         }
         if (!pData.platform) {
-            pData.platform = `${window['device']?.platform}-${window['device']?.['version'] || window['device']?.['sdkVersion']}`;
+            pData.platform = getTelemetryPlatform();
         }
     }
 

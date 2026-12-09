@@ -9,6 +9,7 @@ import {TelemetryDecorator} from '..';
 import {of} from 'rxjs';
 import {ProfileSession} from '../../profile';
 import { UniqueId } from '../../db/util/unique-id';
+import * as platformUtil from '../../util/platform/platform-util';
 
 describe('decorator-impl', () => {
     let decoratorImpl: TelemetryDecoratorImpl;
@@ -97,6 +98,41 @@ describe('decorator-impl', () => {
             expect(mockDeviceInfo.getDeviceID).toHaveBeenCalled();
             expect(mockAppInfo.getVersionName).toHaveBeenCalled();
             expect(mockCodePushExperiment.getExperimentKey).toHaveBeenCalled();
+        });
+
+        it('should set pdata.platform from platform-util when it is missing', () => {
+            // arrange
+            mockAppInfo.getVersionName = jest.fn(() => 'sample');
+            mockDeviceInfo.getDeviceID = jest.fn(() => 'sample_device_id');
+            jest.spyOn(UniqueId, 'generateUniqueId').mockImplementation(() => 'SECRET');
+            jest.spyOn(platformUtil, 'getTelemetryPlatform').mockReturnValue('Android-14');
+            const event = {
+                eid: 'sample_eid', ets: 1234, ver: '3.0',
+                context: {cdata: [], channel: 'sample_channel', pdata: {}, sid: 'sample_sid', did: 'sample_did'},
+                object: {}, edata: 'any', tags: [],
+            } as any;
+            // act
+            decoratorImpl.decorate(event, new ProfileSession('sample_uid'), 'sampleGid', 0, 'sampleChannelId');
+            // assert
+            expect(event.context.pdata.platform).toBe('Android-14');
+        });
+
+        it('should keep pdata.platform when already set', () => {
+            // arrange
+            mockAppInfo.getVersionName = jest.fn(() => 'sample');
+            mockDeviceInfo.getDeviceID = jest.fn(() => 'sample_device_id');
+            jest.spyOn(UniqueId, 'generateUniqueId').mockImplementation(() => 'SECRET');
+            const spy = jest.spyOn(platformUtil, 'getTelemetryPlatform').mockReturnValue('Android-14');
+            const event = {
+                eid: 'sample_eid', ets: 1234, ver: '3.0',
+                context: {cdata: [], channel: 'sample_channel', pdata: {platform: 'iOS-18'}, sid: 'sample_sid', did: 'sample_did'},
+                object: {}, edata: 'any', tags: [],
+            } as any;
+            // act
+            decoratorImpl.decorate(event, new ProfileSession('sample_uid'), 'sampleGid', 0, 'sampleChannelId');
+            // assert
+            expect(event.context.pdata.platform).toBe('iOS-18');
+            expect(spy).not.toHaveBeenCalled();
         });
 
         it('should cover else part when called upon', () => {

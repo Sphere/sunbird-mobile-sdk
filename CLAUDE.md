@@ -80,29 +80,36 @@ If the repository contains alternative build commands, identify and use them.
 
 ## Phase Execution
 
+Phase status (updated 2026-12-07):
+
+| Phase | Scope | Status |
+|---|---|---|
+| 0 | Platform scaffold (`SdkConfig.platform` `'capacitor'`, switch block in `sdk.ts`) | Done |
+| 1 | DeviceInfo (`@capacitor/device`) | Done |
+| 2 | SharedPreferences, network, app info | Done |
+| 3 | DbService (`@capacitor-community/sqlite`) | Done |
+| 4 | InAppBrowser → `@capgo/inappbrowser` | Done |
+| 5 | ZipService (`@capgo/capacitor-zip`) | Done |
+| 6 | DownloadService (`capacitor-plugin-downloadmanager`) | Done |
+| 7 | `sbutility` (sb-cordova-plugin-utility) Capacitor bypass | Done |
+| 8 | **Cordova removal** (owner: Pavithra) | **Current phase** |
+
+Phases 0 to 7 were done earlier; their analysis and summary docs are in `AI_DOCS/`. Phase 8 onward is owned by Pavithra.
+
 Current Phase:
-Phase 0 – Platform Scaffold
+Phase 8 – Remove Cordova (target: end of app week 4, Thu 31 Dec 2026)
 
-Tasks:
+Read `AI_DOCS/phase-8-analysis.md` first. Tasks:
 
-1. Extend SdkConfig.platform:
-   'cordova' | 'web' | 'capacitor'
+1. Remove the Cordova peers that Capacitor mode no longer uses: `sb-cordova-plugin-customtabs`, `jjdltc-cordova-plugin-zip`, `cordova-plugin-android-downloadmanager`, `cordova-plugin-inappbrowser`, `cordova-plugin-awesome-shared-preferences`. Declare `sb-cordova-plugin-sync` as a peer until G1 is done.
+2. Fix gap G2: `content/handlers/export/deletete-temp-dir.ts` calls `sbutility.rm` with no platform guard. Then remove `sb-cordova-plugin-utility`.
+3. Fix gap G1: Capacitor sync plugin + `NetworkQueueCapacitorImpl` (replaces `sbsync` in `network-queue-impl.ts`). Then remove `sb-cordova-plugin-sync` and `sb-cordova-plugin-db`.
+4. Delete every Cordova implementation, binding and `else` branch, the `'cordova'` platform value, `src/__test__/cordova-mocks.js` and the Cordova `plugins/*.d.ts` (full list in `phase-8-analysis.md` section 5).
+5. Validate with `npm install --legacy-peer-deps`, `tsc`, `npm run build:prod` and `npm test`; publish SDK 7.1.0 and pin it in sphere-mobile.
 
-2. Add capacitor switch block in sdk.ts.
+Exit check: no `cordova`, `sbutility`, `sbsync`, `JJzip` or `customtabs` left in `src/`, and no Cordova package in `package.json`.
 
-3. Locate all usages of:
-
-   * window.device
-   * window.cordova
-   * cordova.*
-
-4. Generate:
-
-   * phase-0-analysis.md and move to AI_DOCS 
-
-5. Implement Phase 0 only.
-
-Do not start Phase 1 until Phase 0 is complete and validated.
+Write `AI_DOCS/phase-8-summary.md` when Phase 8 is complete.
 
 At the end of each phase provide:
 
