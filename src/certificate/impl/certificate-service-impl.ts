@@ -18,6 +18,7 @@ import { ungzip } from 'pako/dist/pako_inflate';
 import { DownloadCertificateRequest } from "../../course/def/download-certificate-request";
 import { FilePaths } from "../../services/file-path/file-path.enum";
 import { FilePathService } from '../../services/file-path/file-path.service';
+import {getDownloadManager} from '../../util/download/impl/download-manager';
 
 @injectable()
 export class CertificateServiceImpl implements CertificateService {
@@ -120,7 +121,7 @@ export class CertificateServiceImpl implements CertificateService {
                 };
 
                 return new Observable<string>((observer: Observer<string>) => {
-                    downloadManager.enqueue(downloadRequest, (err, id: string) => {
+                    getDownloadManager().enqueue(downloadRequest, (err, id: string) => {
                         if (err) {
                             return observer.error(err);
                         }
@@ -135,7 +136,7 @@ export class CertificateServiceImpl implements CertificateService {
                     .pipe(
                         mergeMap(() => {
                             return new Observable((observer: Observer<EnqueuedEntry>) => {
-                                downloadManager.query({ ids: [downloadId] }, (err, entries) => {
+                                getDownloadManager().query({ ids: [downloadId] }, (err, entries) => {
                                     if (err || (entries[0].status === DownloadStatus.STATUS_FAILED)) {
                                         return observer.error(err || new Error('Unknown Error'));
                                     }

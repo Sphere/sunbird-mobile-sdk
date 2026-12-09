@@ -96,3 +96,54 @@ pData.platform = `${window['device']?.platform}-${window['device']?.['version'] 
 **Risk:** low. Same output format; Cordova mode unchanged. If `initPlatformUtil` has not run yet (events before SDK init), the Cordova expression is used, which is what happens today.
 
 **After release:** the app uninstalls `cordova-plugin-device` and removes it from `ios.includePlugins` in its 5 Capacitor configs.
+
+## 8. Week 1 batch: peers (1.8), G2, G4, G5 (2026-12-09)
+
+### 8.1 Peers (app task 1.8)
+Remove from `peerDependencies`: `sb-cordova-plugin-customtabs`, `jjdltc-cordova-plugin-zip`, `cordova-plugin-android-downloadmanager`, `cordova-plugin-inappbrowser` (section 1: none is used in Capacitor mode). Add `sb-cordova-plugin-sync` (`github:Sphere/capacitor-plugin-sync#fix/ios-crash-fixes`, the app's entry), used with no guard by the network queue until G1. `cordova-plugin-awesome-shared-preferences` stays until the Cordova binding is deleted (task 4).
+
+### 8.2 G2: `content/handlers/export/deletete-temp-dir.ts`
+Last step of `exportContent()` (`content-service-impl.ts:359`). Calls `sbutility.rm(destinationFolder + 'tmp/')` on every platform; both callbacks resolve, so an error never stops the export. In Capacitor mode `sbutility` is the native utility plugin, the last unguarded use outside G1.
+Change: constructor takes an optional `FileService`; when `getSdkPlatform() === 'capacitor'`, `fileService.removeRecursively(Path.ensureFileUri(tmpDirPath))`, swallowing errors like today. Cordova keeps `sbutility.rm`. Same shape as `delete-content-handler.ts:172`.
+
+### 8.3 G4 and G5: the `downloadManager` global
+`DownloadServiceCapacitorImpl`'s constructor writes a shim to `window.downloadManager`; `course-service-impl.ts:311,326`, `certificate-service-impl.ts:123,138`, `content-service-impl.ts:1010,1024` and `telemetry-auto-sync-service-impl.ts:17` call that global. It works only because `postInit()` resolves `downloadService` before those calls; any earlier call throws `downloadManager is not defined`. G4: if the global has no `fetchSpeedLog`, the telemetry auto-sync falls back to `cordova['exec']('DownloadManagerPlugin', ...)`, which does not exist in Capacitor mode.
+Change:
+1. New `util/download/impl/download-manager.ts`: `getDownloadManager()` returns the Capacitor shim (created once, on first use) in Capacitor mode, else the Cordova global. Move `createDownloadManagerShim()` there.
+2. Course, certificate and content services, telemetry auto-sync and `DownloadServiceCapacitorImpl` call `getDownloadManager()` instead of the global. `DownloadServiceCapacitorImpl` still assigns `window.downloadManager` (host app code may read it).
+3. Telemetry auto-sync: the `cordova['exec']` fallback runs only in Cordova mode (unchanged there); in Capacitor mode the shim always has `fetchSpeedLog`. A missing speed log (`distributionInKBPS` undefined) now skips the event instead of throwing in `Object.keys`.
+Injecting `DownloadService` (the earlier plan) does not fit: its API is the queued download list, not single enqueue/query calls. Cordova behaviour is unchanged.
+
+### 8.4 Not in this batch
+G1 (sync queue, needs a Capacitor sync plugin) and task 4 (delete Cordova code) stay open. G3 is the same issue as G6, fixed 2026-12-07.
+
+## 9. G1 analysis: the sync queue (`sbsync`) (2026-12-09)
+
+### 9.1 What the SDK calls
+`sbsync` is the JS global of `sb-cordova-plugin-sync` (`github:Sphere/capacitor-plugin-sync#fix/ios-crash-fixes`). It is still a Cordova plugin (`CordovaPlugin` / `CDVPlugin`) running through Capacitor's Cordova compat layer. Four calls, none guarded by platform:
+
+| SDK file | Call | Purpose |
+|---|---|---|
+| `api/network-queue/impl/network-queue-impl.ts:29` | `sbsync.enqueue(body, entry, shouldSync, ok, err)` | Insert a request (telemetry, course progress, assessment) into `network_queue`; optionally sync now |
+| `course/handlers/update-content-state-api-handler.ts:28` | `sbsync.onSyncSucces(cb)` | Course progress synced → update local state |
+| `course/handlers/sync-assessment-events-handler.ts:106` | `sbsync.onSyncSucces(cb)` | Assessment events synced |
+| `telemetry/impl/telemetry-service-impl.ts:126` | `sbsync.onAuthorizationError(cb)` | 401 on a queued request → app refreshes the session |
+
+`sbsync.sync()` exists in the plugin but the SDK does not call it (sync happens inside `enqueue` when `shouldSync` is true). The app also calls `sbsync` directly (`enqueue.service.ts`, `network-availability-toast.service.ts`).
+
+### 9.2 What the native side does today
+- **Android** (`SyncPlugin.java`, about 1,000 lines with helpers): keeps `network_queue` in `GenieServicesSQLite.db`, the same file `@capacitor-community/sqlite` (SQLCipher) manages for the SDK, opened through `org.sunbird.db.SunbirdDBHelper` from `sb-cordova-plugin-db` (`selfInitIfNeeded`, added in the fork, fixes the "enqueue always fails" bug in section 4). This is why `sb-cordova-plugin-db` cannot go before G1.
+- **iOS** (`SyncPlugin.swift`, about 1,200 lines): already moved `network_queue` to its own file `sbsync_network_queue.db` because two SQLite engines writing one file corrupted it ("database disk image is malformed"). It copies pending rows from the old file once, read-only. iOS does **not** depend on `sb-cordova-plugin-db`.
+- Both: POST each queued request, call the post-sync handlers (telemetry offset, course progress), emit `onSyncSucces`, and on 401 rebuild the auth headers from stored preferences and emit `onAuthorizationError`.
+
+### 9.3 Problems found (record only, not fixed in week 1)
+1. **Android shares `GenieServicesSQLite.db` across two SQLite engines** (Android SQLite via `SunbirdDBHelper` and SQLCipher via `@capacitor-community/sqlite`), the same pattern that corrupted the file on iOS. Not seen on Android yet.
+2. **401 retry reads the wrong preference store.** The plugin reads tokens from `org.ekstep.genieservices.preference_file` (Android SharedPreferences / iOS UserDefaults suite). In Capacitor mode the SDK writes them through `@capacitor/preferences` (`CapacitorStorage`). Normal requests are fine (the SDK puts the headers into the queued request before `enqueue`), but the header rebuild after a 401 sends `Bearer null`.
+
+### 9.4 Options for G1
+| Option | Work | Removes | Risk |
+|---|---|---|---|
+| **A. Convert the plugin to a Capacitor plugin** (same native logic, `Plugin`/`CAPPlugin` bridge, `notifyListeners` for the two events). Android gets its own queue file like iOS, so `SunbirdDBHelper` goes. Preferences read from `CapacitorStorage`. SDK: `NetworkQueueCapacitorImpl` + Capacitor listeners in the 3 handlers, behind `getSdkPlatform() === 'capacitor'` | Plugin repo (Android + iOS) + SDK + app (2 services). About 3–4 days plus device tests | `sb-cordova-plugin-sync`, `sb-cordova-plugin-db` | Medium. Native port; logic unchanged |
+| B. Rewrite the queue in TypeScript (SDK writes `network_queue` through `DbService`, posts through `ApiService`, runs on network change / app resume) | SDK only. About 4–5 days | Same as A | Higher: no background sync while the WebView is paused; changes timing of telemetry and progress sync |
+
+**Recommendation: A** (it matches the plan in section 1: "wrap the same native code as a Capacitor plugin"). It keeps sync timing and retry rules the same and fixes both problems in 9.3. Branch (decided 2026-12-09): `feature/capacitor8-sync-plugin` in `Sphere/capacitor-plugin-sync`, created from `fix/ios-crash-fixes` (5d2e2eb). Schedule: week 2, then remove `sb-cordova-plugin-db`.

@@ -30,6 +30,7 @@ jest.mock('capacitor-plugin-downloadmanager', () => ({
 const mockGetPlatform = jest.fn();
 jest.mock('../../platform/platform-util', () => ({
     getPlatform: () => mockGetPlatform(),
+    getSdkPlatform: () => 'capacitor',
 }));
 
 const mockGetFilePath = jest.fn();

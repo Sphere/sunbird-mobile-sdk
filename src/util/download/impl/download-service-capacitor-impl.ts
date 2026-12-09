@@ -13,7 +13,7 @@ import { SdkServiceOnInitDelegate } from '../../../sdk-service-on-init-delegate'
 import { EventNamespace, EventsBusService } from '../../../events-bus';
 import { SharedPreferences } from '../../shared-preferences';
 import Set from 'typescript-collections/dist/lib/Set';
-import { DownloadManager } from 'capacitor-plugin-downloadmanager';
+import { getDownloadManager } from './download-manager';
 import { DownloadCompleteDelegate } from '../def/download-complete-delegate';
 import { DownloadKeys } from '../../../preference-keys';
 import { TelemetryLogger } from '../../../telemetry/util/telemetry-logger';
@@ -29,39 +29,6 @@ import { ContentUtil } from '../../../content/util/content-util';
 import { FilePaths } from '../../../services/file-path/file-path.enum';
 import { FilePathService } from '../../../services/file-path/file-path.service';
 
-/**
- * Callback-style adapter over the promise-based `capacitor-plugin-downloadmanager`,
- * matching the ambient `downloadManager` global (declared in
- * `plugins/cordova-plugin-android-downloadmanager.d.ts`) that this class and several
- * other services (content/course/certificate services, telemetry auto-sync) depend on.
- * Installing this on `window['downloadManager']` lets all of those keep calling the
- * same global, unchanged, on the Capacitor platform.
- */
-function createDownloadManagerShim() {
-    return {
-        enqueue(request: EnqueueRequest, callback?: (err, id: string) => void) {
-            const { uri, headers, ...rest } = request;
-            DownloadManager.enqueue({ ...rest, url: uri, headers: [] })
-                .then((result) => callback && callback(undefined, result.id))
-                .catch((err) => callback && callback(err, undefined as unknown as string));
-        },
-        query(filter: EnqueueFilter | undefined, callback?: (err, entries: EnqueuedEntry[]) => void) {
-            DownloadManager.query(filter)
-                .then((result) => callback && callback(undefined, result.downloads as EnqueuedEntry[]))
-                .catch((err) => callback && callback(err, []));
-        },
-        remove(ids: string[], callback?: (err, removeCount: number) => void) {
-            DownloadManager.remove({ ids })
-                .then((result) => callback && callback(undefined, result.removed))
-                .catch((err) => callback && callback(err, 0));
-        },
-        fetchSpeedLog(successCallback: (args: any, downloadSpeedLog: DownloadSpeedLog) => void, errorCallback: () => void) {
-            DownloadManager.fetchSpeedLog()
-                .then((result) => successCallback(undefined, result))
-                .catch(() => errorCallback());
-        }
-    };
-}
 
 @injectable()
 export class DownloadServiceCapacitorImpl implements DownloadService, SdkServiceOnInitDelegate, ContentDeleteListener {
@@ -76,7 +43,8 @@ export class DownloadServiceCapacitorImpl implements DownloadService, SdkService
 
     constructor(@inject(InjectionTokens.EVENTS_BUS_SERVICE) private eventsBusService: EventsBusService,
         @inject(InjectionTokens.SHARED_PREFERENCES) private sharedPreferences: SharedPreferences) {
-        window['downloadManager'] = createDownloadManagerShim();
+        // host app code may still read the global
+        window['downloadManager'] = getDownloadManager();
 
         this.sharedPreferencesSetCollection = new SharedPreferencesSetCollectionImpl(
             this.sharedPreferences,
@@ -172,7 +140,7 @@ export class DownloadServiceCapacitorImpl implements DownloadService, SdkService
                 mergeMap((currentDownloadRequest?: DownloadRequest) => {
                     if (currentDownloadRequest && currentDownloadRequest.identifier === downloadCancelRequest.identifier) {
                         return new Observable((observer) => {
-                            downloadManager.remove([currentDownloadRequest.downloadId!], (err, removeCount) => {
+                            getDownloadManager().remove([currentDownloadRequest.downloadId!], (err, removeCount) => {
                                 if (err) {
                                     observer.error(err);
                                 }
@@ -198,7 +166,7 @@ export class DownloadServiceCapacitorImpl implements DownloadService, SdkService
                 mergeMap((currentDownloadRequest?: DownloadRequest) => {
                     if (currentDownloadRequest) {
                         return new Observable((observer) => {
-                            downloadManager.remove([currentDownloadRequest.downloadId!], (err, removeCount) => {
+                            getDownloadManager().remove([currentDownloadRequest.downloadId!], (err, removeCount) => {
                                 if (err) {
                                     observer.error(err);
                                 }
@@ -261,7 +229,7 @@ export class DownloadServiceCapacitorImpl implements DownloadService, SdkService
                     console.log('[switchToNextDownloadRequest] picked:', anyDownloadRequest.identifier);
 
                     return new Observable<string>((observer) => {
-                        downloadManager.enqueue({
+                        getDownloadManager().enqueue({
                             uri: anyDownloadRequest.downloadUrl,
                             title: anyDownloadRequest.filename,
                             description: '',
@@ -396,7 +364,7 @@ export class DownloadServiceCapacitorImpl implements DownloadService, SdkService
 
     private getDownloadProgress(downloadRequest: DownloadRequest): Observable<DownloadProgress> {
         return new Observable((observer) => {
-            downloadManager.query({ ids: [downloadRequest.downloadId!] }, (err, entries) => {
+            getDownloadManager().query({ ids: [downloadRequest.downloadId!] }, (err, entries) => {
                 if (err) {
                     observer.next({
                         type: DownloadEventType.PROGRESS,

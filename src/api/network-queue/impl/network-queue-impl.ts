@@ -1,6 +1,5 @@
 import {inject, injectable} from 'inversify';
 import {InjectionTokens} from '../../../injection-tokens';
-import {DbService} from '../../../db';
 import {NetworkQueueEntry} from '../db/schema';
 import {NetworkQueue, NetworkQueueRequest} from '../def/network-queue';
 import {Request as NetworkRequest, Request} from '../..';
@@ -15,7 +14,6 @@ import {SdkConfig} from '../../../sdk-config';
 @injectable()
 export class NetworkQueueImpl implements NetworkQueue {
   constructor(
-    @inject(InjectionTokens.DB_SERVICE) private dbService: DbService,
     @inject(InjectionTokens.SHARED_PREFERENCES) private sharedPreferences: SharedPreferences,
     @inject(InjectionTokens.DEVICE_INFO) private deviceInfo: DeviceInfo,
     @inject(InjectionTokens.SDK_CONFIG) private sdkConfig: SdkConfig,

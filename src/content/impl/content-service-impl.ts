@@ -107,6 +107,7 @@ import { QuestionSetFileReadHandler } from '../handlers/question-set-file-read-h
 import { GetChildQuestionSetHandler } from '../handlers/get-child-question-set-handler'
 import { FilePaths } from "../../services/file-path/file-path.enum";
 import { FilePathService } from '../../services/file-path/file-path.service';
+import {getDownloadManager} from '../../util/download/impl/download-manager';
 
 @injectable()
 export class ContentServiceImpl implements ContentService, DownloadCompleteDelegate, SdkServiceOnInitDelegate {
@@ -356,7 +357,7 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
                         // }).then((exportResponse: Response) => {
                         //     return new DeleteTempEcar(this.fileService).execute(exportResponse.body);
                     }).then((exportResponse: Response) => {
-                        return new DeleteTempDir().execute(exportResponse.body);
+                        return new DeleteTempDir(this.fileService).execute(exportResponse.body);
                     }).then((exportResponse: Response) => {
                         const fileName = ContentUtil.getExportedFileName(contentsInDb, this.appInfo.getAppName());
                         return new GenerateExportShareTelemetry(
@@ -1007,7 +1008,7 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
 
     downloadTranscript(downloadRequest) {
         return new Observable<string>((observer: Observer<string>) => {
-            downloadManager.enqueue(downloadRequest, (err, id: string) => {
+            getDownloadManager().enqueue(downloadRequest, (err, id: string) => {
                 if (err) {
                     return observer.error(err);
                 }
@@ -1021,7 +1022,7 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
                     .pipe(
                         mergeMap(() => {
                             return new Observable((observer: Observer<EnqueuedEntry>) => {
-                                downloadManager.query({ ids: [downloadId] }, (err, entries) => {
+                                getDownloadManager().query({ ids: [downloadId] }, (err, entries) => {
                                     if (err || (entries[0].status === 16)) {
                                         return observer.error(err || new Error('Unknown Error'));
                                     }

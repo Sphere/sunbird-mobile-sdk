@@ -1,6 +1,5 @@
 import {NetworkQueueImpl} from './network-queue-impl';
 import {SharedPreferences} from '../../../util/shared-preferences';
-import {DbService} from '../../../db';
 import {SdkConfig} from '../../../sdk-config';
 import {DeviceInfo} from '../../../util/device';
 import {NetworkQueue, NetworkQueueRequest, NetworkQueueType} from '..';
@@ -9,7 +8,6 @@ import {ApiKeys} from '../../../preference-keys';
 import {Request as NetworkRequest, Request} from '../..';
 
 describe('NetworkQueueImpl', () => {
-  const mockDbService: Partial<DbService> = {};
   const mockSharedPreference: Partial<SharedPreferences> = {};
   mockSharedPreference.getString = jest.fn().mockImplementation(() => of(undefined));
   const mockDeviceInfo: Partial<DeviceInfo> = {};
@@ -25,7 +23,6 @@ describe('NetworkQueueImpl', () => {
 
   beforeAll(() => {
     networkQueue = new NetworkQueueImpl(
-      mockDbService as DbService,
       mockSharedPreference as SharedPreferences,
       mockDeviceInfo as DeviceInfo,
       mockSdkConfig as SdkConfig

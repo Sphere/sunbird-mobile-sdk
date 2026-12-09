@@ -5,7 +5,8 @@ import {catchError, filter, map, mapTo, tap} from 'rxjs/operators';
 import {TelemetryAutoSyncService} from './telemetry-auto-sync-service';
 import {SharedPreferences} from '../../util/shared-preferences';
 import {TelemetryKeys} from '../../preference-keys';
-import { getPlatform } from '../../util/platform/platform-util';
+import { getPlatform, getSdkPlatform } from '../../util/platform/platform-util';
+import {getDownloadManager} from '../../util/download/impl/download-manager';
 
 
 export class TelemetryAutoSyncServiceImpl implements TelemetryAutoSyncService {
@@ -14,10 +15,14 @@ export class TelemetryAutoSyncServiceImpl implements TelemetryAutoSyncService {
 
     private static async generateDownloadSpeedTelemetry(intervalTime: number): Promise<void> {
         const downloadSpeedLog: DownloadSpeedLog = await new Promise<any>((resolve, reject) => {
-            if (downloadManager.fetchSpeedLog) {
-                downloadManager.fetchSpeedLog((_, r) => resolve(r), reject);
-            } else {
+            const manager = getDownloadManager();
+            if (manager.fetchSpeedLog) {
+                manager.fetchSpeedLog((_, r) => resolve(r), reject);
+            } else if (getSdkPlatform() !== 'capacitor') {
+                // older Cordova download manager builds expose fetchSpeedLog only through exec
                 cordova['exec'](resolve, reject, 'DownloadManagerPlugin', 'fetchSpeedLog', []);
+            } else {
+                resolve(undefined);
             }
         });
 
@@ -36,7 +41,7 @@ export class TelemetryAutoSyncServiceImpl implements TelemetryAutoSyncService {
             '4096': '3584-above'
         };
 
-        if (!Object.keys(downloadSpeedLog?.distributionInKBPS).length) {
+        if (!Object.keys(downloadSpeedLog?.distributionInKBPS || {}).length) {
             return undefined;
         }
 

@@ -62,6 +62,7 @@ import {UpdateContentStateResponse} from '../def/update-content-state-response';
 import {UpdateCourseContentStateRequest} from '../def/update-course-content-state-request';
 import { FilePaths } from '../../services/file-path/file-path.enum';
 import { FilePathService } from '../../services/file-path/file-path.service';
+import {getDownloadManager} from '../../util/download/impl/download-manager';
 
 @injectable()
 export class CourseServiceImpl implements CourseService {
@@ -308,7 +309,7 @@ export class CourseServiceImpl implements CourseService {
                 };
 
                 return new Observable<string>((observer: Observer<string>) => {
-                    downloadManager.enqueue(downloadRequest, (err, id: string) => {
+                    getDownloadManager().enqueue(downloadRequest, (err, id: string) => {
                         if (err) {
                             return observer.error(err);
                         }
@@ -323,7 +324,7 @@ export class CourseServiceImpl implements CourseService {
                     .pipe(
                         mergeMap(() => {
                             return new Observable((observer: Observer<EnqueuedEntry>) => {
-                                downloadManager.query({ids: [downloadId]}, (err, entries) => {
+                                getDownloadManager().query({ids: [downloadId]}, (err, entries) => {
                                     if (err || (entries[0].status === DownloadStatus.STATUS_FAILED)) {
                                         return observer.error(err || new Error('Unknown Error'));
                                     }
