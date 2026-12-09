@@ -30,7 +30,6 @@
       "es2020"
     ],
     "types": [
-      "node-fetch",
       "reflect-metadata",
       "websql"
     ],
