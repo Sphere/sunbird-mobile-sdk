@@ -147,3 +147,27 @@ G1 (sync queue, needs a Capacitor sync plugin) and task 4 (delete Cordova code) 
 | B. Rewrite the queue in TypeScript (SDK writes `network_queue` through `DbService`, posts through `ApiService`, runs on network change / app resume) | SDK only. About 4–5 days | Same as A | Higher: no background sync while the WebView is paused; changes timing of telemetry and progress sync |
 
 **Recommendation: A** (it matches the plan in section 1: "wrap the same native code as a Capacitor plugin"). It keeps sync timing and retry rules the same and fixes both problems in 9.3. Branch (decided 2026-12-09): `feature/capacitor8-sync-plugin` in `Sphere/capacitor-plugin-sync`, created from `fix/ios-crash-fixes` (5d2e2eb). Schedule: week 2, then remove `sb-cordova-plugin-db`.
+
+## 10. Check after app steps 12 and 13 (2026-12-14): what still depends on the removed plugins
+
+The app removed `cordova-plugin-advanced-http`, `cordova-plugin-file`, `cordova-plugin-file-transfer` and their `@awesome-cordova-plugins` wrappers (app steps 12, 13).
+
+### 10.1 SDK TypeScript: no dependency
+- No `cordova.plugin.http`, `cordova.file`, `resolveLocalFileSystemURL`, `requestFileSystem` or `FileTransfer` use in `src` (specs included).
+- `src/util/file/index.ts` keeps its own copies of the Cordova file types (`Entry`, `DirectoryEntry`, `FileEntry`, `LocalFileSystem`): plain interfaces, no plugin needed. `FileServiceImpl` uses `@capacitor/filesystem`.
+- SDK API calls: `CsModule` uses `HttpClientBrowserAdapter` when `platform` is `'capacitor'` (`sdk.ts:450`). Only Cordova mode uses `HttpClientCordovaAdapter` (`cordova.plugin.http` in `@project-sunbird/client-services`). The app runs `platform: 'capacitor'` (`app.module.ts:394`).
+
+### 10.2 New gap G7: the sync plugin's Android code needs advanced-http (and, through it, cordova-plugin-file)
+- `sb-cordova-plugin-sync` Android `network/HttpOperation.java` and `network/ApiServiceImpl.java` import `com.silkimen.http.*` (`HttpRequest`, `HttpBodyDecoder`, `JsonUtils`, `OkConnectionFactory`, `TLSConfiguration`). Those classes ship only inside `cordova-plugin-advanced-http`. The plugin's `plugin.xml` does not declare it, so the week 1 `<dependency>` scan missed it. Same on branch `feature/capacitor8-sync-plugin` (5d2e2eb).
+- `cordova-plugin-advanced-http` Android `CordovaHttpDownload.java` imports `org.apache.cordova.file.FileUtils`, so `cordova-plugin-file` is needed too.
+- Found when the app's Android build failed after step 12 (23 `javac` errors, `package com.silkimen.http does not exist`).
+- iOS is not affected: the iOS sync plugin uses `URLSession`.
+- **App action (2026-12-14):** the two native packages are kept in the app's `devDependencies` (Android only; not in iOS `includePlugins`) until G1. The app's own code no longer uses them.
+- **G1 action:** the Capacitor sync plugin must replace the `com.silkimen.http` calls with its own HTTP code (`HttpURLConnection` or OkHttp), so both packages can then be uninstalled.
+
+### 10.3 Task 2.6: Capacitor 8 alignment (done 2026-12-14)
+Before: devDependency `@capacitor/core` 5.7.8; peers `@capacitor/filesystem` 5.2.2 (exact), `@capacitor/browser` ^5, `@capacitor/device` ^5.0.8, `@capacitor-community/sqlite` ^7.0.3, while the app runs Capacitor 8 (`--legacy-peer-deps` hid it).
+
+After: every Capacitor entry in `devDependencies` and `peerDependencies` uses the app's range: `@capacitor/core` ^8.0.2 (dev) / ^8.0.0 (new peer: the SDK imports it and leaves it to the app), `@capacitor/app` ^8.0.0, `@capacitor/browser` ^8.0.0, `@capacitor/device` ^8.0.0, `@capacitor/filesystem` ^8.1.2, `@capacitor/network` ^8.0.0, `@capacitor/preferences` ^8.0.0, `@capacitor-community/sqlite` ^8.0.0, `@capgo/capacitor-zip` ^8.1.17, `@capgo/inappbrowser` ^8.6.14 (was a peer at ^8.0.0 only; now also a devDependency). Installed: core 8.7.1, browser 8.0.5, device 8.0.3, filesystem 8.1.6, sqlite 8.1.1.
+
+Checks: `tsc --noEmit` 0 errors (TS 4.3.5, `skipLibCheck`); `build:prod` OK, and the bundle loads the same external packages as before (all Capacitor packages stay externals, none bundled); the only code difference from the 9 Dec bundle is the week 1 network-queue change, so the upgrade changes no runtime code; Jest 189 suites / 1177 tests pass (2 skipped). Runtime was already Capacitor 8 on devices, because the bundle uses the app's copies. No publish (last phase).
