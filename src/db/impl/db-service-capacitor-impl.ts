@@ -36,6 +36,14 @@ export class DbServiceCapacitorImpl extends DbService {
     }
 
     async init(): Promise<undefined> {
+        // The native connection outlives a page reload, and createConnection() rejects when it
+        // already exists, which left the app on a blank screen. Close any leftover one first.
+        // Android rejects when there is nothing to close: that is the normal first start.
+        try {
+            await this.db.closeConnection({ database: this.dbName, readonly: false });
+        } catch (e) {
+            // No leftover connection.
+        }
         await this.db.createConnection({
             database: this.dbName,
             version: this.dbVersion,

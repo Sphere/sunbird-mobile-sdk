@@ -6,6 +6,7 @@ import { CapacitorSQLite } from '@capacitor-community/sqlite';
 // Mock the entire plugin
 jest.mock('@capacitor-community/sqlite', () => ({
     CapacitorSQLite: {
+        closeConnection: jest.fn().mockResolvedValue(undefined),
         createConnection: jest.fn().mockResolvedValue({}),
         open: jest.fn().mockResolvedValue({}),
         execute: jest.fn().mockResolvedValue({ changes: { changes: 1 } }),
@@ -49,6 +50,19 @@ describe('DbServiceCapacitorImpl', () => {
             expect(CapacitorSQLite.createConnection).toHaveBeenCalledWith(
                 expect.objectContaining({ database: 'GenieServices' })
             );
+            expect(CapacitorSQLite.open).toHaveBeenCalledWith({ database: 'GenieServices' });
+        });
+
+        it('closes a connection left over from a page reload before creating a new one', async () => {
+            await service.init();
+            expect(CapacitorSQLite.closeConnection).toHaveBeenCalledWith({ database: 'GenieServices', readonly: false });
+            expect((CapacitorSQLite.closeConnection as jest.Mock).mock.invocationCallOrder[0])
+                .toBeLessThan((CapacitorSQLite.createConnection as jest.Mock).mock.invocationCallOrder[0]);
+        });
+
+        it('still starts when there is no connection to close', async () => {
+            (CapacitorSQLite.closeConnection as jest.Mock).mockRejectedValueOnce(new Error('No available connection'));
+            await service.init();
             expect(CapacitorSQLite.open).toHaveBeenCalledWith({ database: 'GenieServices' });
         });
 
