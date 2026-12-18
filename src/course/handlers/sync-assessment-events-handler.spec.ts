@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {SyncAssessmentEventsHandler} from './sync-assessment-events-handler';
 import {CourseService} from '..';
 import {ApiService, DbService, SdkConfig, SunbirdTelemetry} from '../..';

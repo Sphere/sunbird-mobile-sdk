@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {ApiRequestHandler, ApiService, HttpRequestType, Request} from '../../api';
 import {Batch, CourseServiceConfig, UpdateContentStateAPIRequest} from '..';
 import {Observable, Observer} from 'rxjs';

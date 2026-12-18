@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {NetworkQueueImpl} from './network-queue-impl';
 import {SharedPreferences} from '../../../util/shared-preferences';
 import {SdkConfig} from '../../../sdk-config';
@@ -43,7 +44,7 @@ describe('NetworkQueueImpl', () => {
       mockSharedPreference.getString = jest.fn((key) => of(key === ApiKeys.KEY_API_TOKEN ? '0123456789' : JSON.stringify({})));
       mockDeviceInfo.getDeviceID = jest.fn((key) => '1234567890') as any;
       sbsync.enqueue = jest.fn((_, __, ___, success) => {
-        success({});
+        success!();
       });
       const networkRequest = {
         body: new Uint8Array({} as any),
@@ -74,7 +75,7 @@ describe('NetworkQueueImpl', () => {
       mockSharedPreference.getString = jest.fn((key) => of(key === ApiKeys.KEY_API_TOKEN ? '0123456789' : JSON.stringify({})));
       mockDeviceInfo.getDeviceID = jest.fn((key) => '1234567890') as any;
       sbsync.enqueue = jest.fn((_, __, ___, success, error) => {
-        error('');
+        error!('');
       });
       const networkRequest = {
         body: new Uint8Array({} as any),
@@ -104,7 +105,7 @@ describe('NetworkQueueImpl', () => {
       mockSharedPreference.getString = jest.fn((key) => of(key === ApiKeys.KEY_API_TOKEN ? '0123456789' : JSON.stringify({})));
       mockDeviceInfo.getDeviceID = jest.fn((key) => '1234567890') as any;
       sbsync.enqueue = jest.fn((_, __, ___, success, error) => {
-        success({});
+        success!();
       });
       const networkRequest = {
         body: {},

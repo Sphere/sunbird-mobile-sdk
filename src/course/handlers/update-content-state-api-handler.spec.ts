@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {SdkConfig} from '../..';
 import {of} from 'rxjs';
 import {NetworkQueue, NetworkQueueType} from '../../api/network-queue';
@@ -82,7 +83,7 @@ describe('UpdateContentStateApiHandler', () => {
     it('should send the error response returned from sync plugin', (done) => {
       // arrange
       sbsync.onSyncSucces = jest.fn((_, error) => {
-        error!({course_progress_error: 'progress_response_error'});
+        error!('progress_response_error');
       });
       // act
       updateContentStateApiHandler.handle({} as any).subscribe(() => {
@@ -90,7 +91,7 @@ describe('UpdateContentStateApiHandler', () => {
       }, (error) => {
         // assert
         expect(mockNetworkQueue.enqueue).toBeCalledTimes(1);
-        expect(error).toEqual({course_progress_error: 'progress_response_error'});
+        expect(error).toEqual('progress_response_error');
         done();
       });
     });

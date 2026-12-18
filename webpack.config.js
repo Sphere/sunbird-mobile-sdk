@@ -44,7 +44,7 @@ const clientServicesExternals = function clientServicesExternalsFactory() {
 // duplicate @capacitor/core and pull ES2020+ syntax that webpack 4 cannot parse.
 const capacitorExternals = function capacitorExternalsFactory() {
     return function capacitorExternals(context, request, callback) {
-        if (request.match(/^(@capacitor\/|@capacitor-community\/|@capgo\/|capacitor-plugin-|jszip$)/)) {
+        if (request.match(/^(@capacitor\/|@capacitor-community\/|@capgo\/|capacitor-plugin-|@aastrika_npmjs\/capacitor-plugin-|jszip$)/)) {
             return callback(null, {
                 root: request,
                 commonjs: request,

@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {inject, injectable} from 'inversify';
 import {InjectionTokens} from '../../../injection-tokens';
 import {NetworkQueueEntry} from '../db/schema';

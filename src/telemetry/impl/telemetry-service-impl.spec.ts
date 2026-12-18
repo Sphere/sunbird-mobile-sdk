@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import { TelemetryServiceImpl } from './telemetry-service-impl';
 import { ApiService } from '../../api';
 import { FileService } from '../../util/file/def/file-service';

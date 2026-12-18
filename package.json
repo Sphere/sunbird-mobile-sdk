@@ -39,11 +39,10 @@
     "@capgo/inappbrowser": "^8.6.14",
     "@project-sunbird/client-services": "7.0.6",
     "capacitor-plugin-downloadmanager": "git+https://github.com/Sphere/aastrika-capacitor-download-manager.git",
+    "@aastrika_npmjs/capacitor-plugin-sync": "github:Sphere/capacitor-plugin-sync#feature/aastrika-capacitor-plugin-sync",
     "cordova-plugin-awesome-shared-preferences": "^0.1.0",
     "jszip": "^3.10.1",
     "rxjs": ">=6",
-    "sb-cordova-plugin-db": "git+https://github.com/Sphere/capacitor-plugin-db-#capacitor-db-sync-fix",
-    "sb-cordova-plugin-sync": "github:Sphere/capacitor-plugin-sync#fix/ios-crash-fixes",
     "sb-cordova-plugin-utility": "git+https://github.com/Sunbird-Ed/sb-cordova-plugin-utility/tree/release-6.0.0"
   },
   "devDependencies": {
@@ -62,6 +61,7 @@
     "@types/node": "12.0.2",
     "@types/websql": "0.0.27",
     "capacitor-plugin-downloadmanager": "git+https://github.com/Sphere/aastrika-capacitor-download-manager.git",
+    "@aastrika_npmjs/capacitor-plugin-sync": "github:Sphere/capacitor-plugin-sync#feature/aastrika-capacitor-plugin-sync",
     "cordova-plugin-android-downloadmanager": "git+https://github.com/Sunbird-Ed/sb-cordova-plugin-downloadmanager.git",
     "jest": "^25.5.4",
     "rxjs": "^6.6.7",

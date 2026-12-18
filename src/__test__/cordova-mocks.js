@@ -113,11 +113,6 @@ global.customtabs = {
     }
 };
 
-global.sbsync = {
-    enqueue: () => {
-    }
-};
-
 global.downloadManager = {
     fetchSpeedLog: () => {
     }

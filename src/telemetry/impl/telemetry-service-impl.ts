@@ -1,3 +1,4 @@
+import {sbsync} from '@aastrika_npmjs/capacitor-plugin-sync';
 import {DbService, InsertQuery} from '../../db';
 import {
     Context,
@@ -122,7 +123,7 @@ export class TelemetryServiceImpl implements TelemetryService, SdkServiceOnInitD
                 }
                 return undefined;
             }),
-            new Observable((observer: Observer<undefined>) => {
+            new Observable((observer: Observer<string>) => {
                 sbsync.onAuthorizationError(async (response) => {
                     const error = response.network_queue_error;
                     if (error) {
