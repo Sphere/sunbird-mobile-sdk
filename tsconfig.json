@@ -36,8 +36,7 @@
     "moduleResolution": "node"
   },
   "include": [
-    "./src/**/*",
-    "./plugins/*.d.ts"
+    "./src/**/*"
   ],
   "exclude": [
     "node_modules",

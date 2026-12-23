@@ -10,7 +10,6 @@
     ]
   },
   "include": [
-    "./plugins/*.d.ts",
     "./src/**/*"
   ],
   "exclude": [

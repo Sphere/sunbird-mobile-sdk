@@ -150,80 +150,46 @@ describe('AuthUtil', () => {
   });
 
   describe('endSession()', () => {
-    it('should reject if InAppBrowser closed without expected callback', (done) => {
+    const mockApConfig: ApiConfig = {
+      host: 'SAMPLE_HOST',
+      user_authentication: {
+        authUrl: 'SAMPLE_AUTH_URL'
+      }
+    } as Partial<ApiConfig> as ApiConfig;
+
+    it('should reject if the saved session cannot be cleared', (done) => {
       // arrange
-      const mockApConfig: ApiConfig = {
-        host: 'SAMPLE_HOST',
-        user_authentication: {
-          authUrl: 'SAMPLE_AUTH_URL'
-        }
-      } as Partial<ApiConfig> as ApiConfig;
-      const mockApiService: ApiService = instance(MockApiService);
-      const mockSharedPreferences: SharedPreferences = instance(MockSharedPreferences);
-      const mockEventsBusService: EventsBusService = instance(MockEventsBusService);
-
-      spyOn(window['cordova'].InAppBrowser, 'open').and.returnValue(
-        {
-          addEventListener: (event: string, cb) => {
-            if (event === 'exit') {
-              setTimeout(() => {
-                cb();
-              });
-            }
-          }
-        }
-      );
-
+      when(MockSharedPreferences.putString(anyString(), anyString())).thenReturn(throwError('SAMPLE_ERROR'));
       const authUtil = new AuthUtil(
         mockApConfig,
-        mockApiService,
-        mockSharedPreferences,
-        mockEventsBusService
+        instance(MockApiService),
+        instance(MockSharedPreferences),
+        instance(MockEventsBusService)
       );
 
-      authUtil.endSession().catch(() => {
+      // act
+      authUtil.endSession().catch((e) => {
+        // assert
+        expect(e).toEqual('SAMPLE_ERROR');
         done();
       });
     });
 
-    it('should reset sharedPreferences if InAppBrowser closes with expected callback', (done) => {
+    it('should clear the saved session without opening a browser', (done) => {
       // arrange
-      const mockApConfig: ApiConfig = {
-        host: 'SAMPLE_HOST',
-        user_authentication: {
-          authUrl: 'SAMPLE_AUTH_URL'
-        }
-      } as Partial<ApiConfig> as ApiConfig;
-      const mockApiService: ApiService = instance(MockApiService);
       when(MockSharedPreferences.putString(anyString(), anyString())).thenReturn(of(undefined));
-      const mockSharedPreferences: SharedPreferences = instance(MockSharedPreferences);
-      const mockEventsBusService: EventsBusService = instance(MockEventsBusService);
-
-      spyOn(window['cordova'].InAppBrowser, 'open').and.returnValue(
-        {
-          removeEventListener: () => {},
-          close: () => {},
-          addEventListener: (event: string, cb) => {
-            if (event === 'loadstart') {
-              setTimeout(() => {
-                cb({
-                  url: 'SAMPLE_URL/oauth2callback'
-                });
-              });
-            }
-          }
-        }
-      );
-
       const authUtil = new AuthUtil(
         mockApConfig,
-        mockApiService,
-        mockSharedPreferences,
-        mockEventsBusService
+        instance(MockApiService),
+        instance(MockSharedPreferences),
+        instance(MockEventsBusService)
       );
 
+      // act
       authUtil.endSession().then(() => {
+        // assert
         verify(MockSharedPreferences.putString(AuthKeys.KEY_OAUTH_SESSION, '')).called();
+        expect((window as any).cordova).toBeUndefined();
         done();
       });
     });
