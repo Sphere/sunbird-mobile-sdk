@@ -343,7 +343,10 @@ export class FileServiceImpl implements FileService {
 
             const entries = await Promise.all(result.files.map(async (file) => {
                 const fileName = typeof file === 'string' ? file : file.name;
-                const fullPath = `${directoryPath}/${fileName}`.replace(/\/\//g, '/');
+                // Join with one slash without touching the rest of the path: collapsing every
+                // "//" turned "file:///storage/..." into "file://storage/...", so "storage"
+                // was read as a host and stat() failed (PE-56).
+                const fullPath = `${directoryPath.replace(/\/+$/, '')}/${fileName}`;
 
                 const stat = await Filesystem.stat({
                     path: fullPath
