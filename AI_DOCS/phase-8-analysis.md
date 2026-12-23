@@ -1,6 +1,6 @@
 # Phase 8: remove Cordova from the SDK
 
-> **Status:** in progress (started 23 Dec): all 3 blockers cleared; removal step 2 (shared files) done 23 Dec, not committed; next is step 3 · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 23 Dec 2026
+> **Status:** in progress (started 23 Dec): all 3 blockers cleared; removal rows 2 (shared files, `01f1ec4e`) and 3 (classes) done 23 Dec and checked on the emulator; next is row 4 (platform values) · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 23 Dec 2026
 > **Branch:** `feature/capacitor8-cordova-removal` · **Older notes and reasoning:** [phase-8-history.md](phase-8-history.md) (sections 8 and 9 cited by other documents are there)
 
 ## 1. In short
@@ -39,7 +39,7 @@ Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 
 |---|---|---|---|
 | 1 | New sync plugin is not committed | SDK and app `package.json` point to its GitHub branch, which still holds the old Cordova plugin. A fresh install gets the wrong code | [x] Done: plugin, SDK and app committed and pushed on `feature/aastrika-capacitor-plugin-sync` (18 Dec) |
 | 2 | Offline sync not fully tested on real phones | The main replacement must be proven before the old code goes | [x] T2-40 to T2-48 pass on the Android emulator (16 to 18 Dec); data safety check (update from the store version, logged in) passed 23 Dec. Real-phone repeat in the week 4 regression |
-| 3 | SDK tests mostly run in Cordova mode | All 1,179 pass today, but 28 fail when only the default mode is switched to Capacitor. They do not protect the path users run | [x] Done 23 Dec (not committed): default switched to `capacitor` (gap E, first part); the 28 tests in 11 spec files now test the Capacitor path (4 tests added, the Cordova-only UTM tests turned into Capacitor ones). Full run: 1,183 pass, 2 skipped. Two Capacitor-path bugs found and fixed: a failed transcript copy (`content-service-impl.ts` `copyFile`) and a failed download speed-log read (`telemetry-auto-sync-service-impl.ts`) were unhandled promise rejections; both now log, as the Cordova code did. A third, older one is recorded in the app as PE-54 |
+| 3 | SDK tests mostly run in Cordova mode | All 1,179 pass today, but 28 fail when only the default mode is switched to Capacitor. They do not protect the path users run | [x] Done 23 Dec, committed (`4889f819`): default switched to `capacitor` (gap E, first part); the 28 tests in 11 spec files now test the Capacitor path (4 tests added, the Cordova-only UTM tests turned into Capacitor ones). Full run: 1,183 pass, 2 skipped. Two Capacitor-path bugs found and fixed: a failed transcript copy (`content-service-impl.ts` `copyFile`) and a failed download speed-log read (`telemetry-auto-sync-service-impl.ts`) were unhandled promise rejections; both now log, as the Cordova code did. A third, older one is recorded in the app as PE-54 |
 
 ## 4. Gaps and edge cases
 
@@ -66,8 +66,8 @@ Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 
 | Step | Delete or change | Check after |
 |---|---|---|
 | 1. Prepare | Gaps A, B, C | `tsc`, Jest |
-| 2. Shared files | The Cordova branch in 23 files, found with `grep -rln "getSdkPlatform()" src` (skip specs and `platform-util.ts`). Make `fileService` required in `deletete-temp-dir.ts`, `copy-to-destination.ts`, `copy-asset.ts` | `tsc`, Jest · **Done 23 Dec (not committed):** 34 places in 23 files now keep only the Capacitor code (net −488 lines); the 3 handlers take a required `fileService`; 4 Cordova-only tests removed, others converted. tsc clean, Jest 1,179 pass, `build:prod` OK |
-| 3. Classes | `db-cordova-service.ts`, `shared-preferences-android.ts`, `zip-service-impl.ts`, `device-info-impl.ts`, `app-info-impl.ts`, `network-info-service-impl.ts`, `download-service-impl.ts`, `webview-runner-impl.ts`, their 7 specs, their `sdk.ts` bindings, and the unused `process-event.ts` | `tsc`, Jest |
+| 2. Shared files | The Cordova branch in 23 files, found with `grep -rln "getSdkPlatform()" src` (skip specs and `platform-util.ts`). Make `fileService` required in `deletete-temp-dir.ts`, `copy-to-destination.ts`, `copy-asset.ts` | `tsc`, Jest · **Done 23 Dec, committed (`01f1ec4e`):** 34 places in 23 files now keep only the Capacitor code (net −488 lines); the 3 handlers take a required `fileService`; 4 Cordova-only tests removed, others converted. tsc clean, Jest 1,179 pass, `build:prod` OK |
+| 3. Classes | `db-cordova-service.ts`, `shared-preferences-android.ts`, `zip-service-impl.ts`, `device-info-impl.ts`, `app-info-impl.ts`, `network-info-service-impl.ts`, `download-service-impl.ts`, `webview-runner-impl.ts`, their 7 specs, their `sdk.ts` bindings, and the unused `process-event.ts` | `tsc`, Jest  · **Done 23 Dec:** 17 files deleted (3,643 lines); `sdk.ts` binds the Capacitor classes with no platform check and drops the `'cordova'` HTTP case. tsc clean, Jest 1,097 pass (85 tests went with the deleted specs), bundle 723 KB → 701 KB with no `sbutility.` left. Emulator: start-up, delete, re-download, offline PDF and video the same as row 2 |
 | 4. Platform values | `'cordova'` and `'web'` (gaps D, E) | `tsc`, Jest |
 | 5. Typings and mocks | The other 13 files in `plugins/`, then the download manager one after step 1; `src/__test__/cordova-mocks.js` and its `package.json` entry | `tsc`, Jest |
 | 6. Packages | Peers `sb-cordova-plugin-utility` and `cordova-plugin-awesome-shared-preferences`; dev dependency `cordova-plugin-android-downloadmanager` | `build:prod` |

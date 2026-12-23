@@ -4,9 +4,8 @@ import {injectable} from 'inversify';
 
 /**
  * InversifyJS requires a base class to be @injectable() too when a bound class extends it
- * (DbServiceCapacitorImpl extends this; DbCordovaService only implements it, so it never hit
- * this) — otherwise Container.get() throws "Missing required @injectable annotation in:
- * DbService" while walking the base class's dependency count during resolution planning.
+ * (DbServiceCapacitorImpl extends this) — otherwise Container.get() throws "Missing required
+ * @injectable annotation in: DbService" while walking the base class's dependency count during resolution planning.
  */
 @injectable()
 export abstract class DbService {
