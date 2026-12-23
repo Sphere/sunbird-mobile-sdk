@@ -1,3 +1,6 @@
+// Disabled spec (not run by Jest). The Cordova typings are gone, so declare the
+// global its old InAppBrowser tests refer to.
+declare const cordova: any;
 import { MockSharedPreferences } from './../../__test__/mocks';
 import {CourseServiceImpl} from './course-service-impl';
 import {Container} from 'inversify';
