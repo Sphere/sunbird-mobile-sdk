@@ -1,14 +1,14 @@
 import {CopyAsset} from './copy-asset';
 import {ContentEntry} from '../../db/schema';
 import {ExportContentContext} from '../..';
-
-declare const sbutility;
+import {FileService} from '../../../util/file/def/file-service';
 
 describe('CopyAsset', () => {
     let copyAsset: CopyAsset;
+    const mockFileService = {copyFile: jest.fn()} as Partial<FileService> as FileService;
 
     beforeAll(() => {
-        copyAsset = new CopyAsset();
+        copyAsset = new CopyAsset(mockFileService);
     });
 
     beforeEach(() => {
@@ -93,17 +93,18 @@ describe('CopyAsset', () => {
             }],
             metadata: {'SAMPLE_KEY': 'SAMPLE_META_DATA'},
         };
-        sbutility.copyFile = jest.fn((_, __, ___, cb, err) => cb({id: 'sample-id'}));
+        (mockFileService.copyFile as jest.Mock).mockResolvedValue({});
         // act
         await copyAsset.execute(request).then((d) => {
-            // assert
+            // assert: appIcon and itemSetPreviewUrl are copied (not https); artifact is not inline-identity
             expect(d.body).toBeTruthy();
-            expect(sbutility.copyFile).toBeTruthy();
+            expect(mockFileService.copyFile).toHaveBeenCalledTimes(2);
+            expect(mockFileService.copyFile).toHaveBeenCalledWith(undefined, 'sample-app-icon', undefined, 'sample-app-icon');
             done();
         });
     });
 
-    it('should be copied a file for sbutility plugin error', async (done) => {
+    it('should still resolve when FileService.copyFile fails', async (done) => {
         // arrange
         const contentEntrySchema: ContentEntry.SchemaMap[] = [{
             identifier: 'IDENTIFIER',
@@ -127,12 +128,13 @@ describe('CopyAsset', () => {
             }],
             metadata: {'SAMPLE_KEY': 'SAMPLE_META_DATA'},
         };
-        sbutility.copyFile = jest.fn((_, __, ___, cb, err) => err({error: 'sample-error'}));
+        (mockFileService.copyFile as jest.Mock).mockRejectedValue({error: 'sample-error'});
+        spyOn(console, 'error').and.stub();
         // act
         await copyAsset.execute(request).then((e) => {
-            // assert
+            // assert: appIcon, itemSetPreviewUrl and the inline-identity artifactUrl were all attempted
             expect(e.body).toBeTruthy();
-            expect(sbutility.copyFile).toBeTruthy();
+            expect(mockFileService.copyFile).toHaveBeenCalledTimes(3);
             done();
         });
     });

@@ -5,7 +5,7 @@ import {catchError, filter, map, mapTo, tap} from 'rxjs/operators';
 import {TelemetryAutoSyncService} from './telemetry-auto-sync-service';
 import {SharedPreferences} from '../../util/shared-preferences';
 import {TelemetryKeys} from '../../preference-keys';
-import { getPlatform, getSdkPlatform } from '../../util/platform/platform-util';
+import { getPlatform } from '../../util/platform/platform-util';
 import {getDownloadManager} from '../../util/download/impl/download-manager';
 import {DownloadSpeedLog} from '../../util/download/def/download-manager-api';
 
@@ -19,9 +19,6 @@ export class TelemetryAutoSyncServiceImpl implements TelemetryAutoSyncService {
             const manager = getDownloadManager();
             if (manager.fetchSpeedLog) {
                 manager.fetchSpeedLog((_, r) => resolve(r), reject);
-            } else if (getSdkPlatform() !== 'capacitor') {
-                // older Cordova download manager builds expose fetchSpeedLog only through exec
-                cordova['exec'](resolve, reject, 'DownloadManagerPlugin', 'fetchSpeedLog', []);
             } else {
                 resolve(undefined);
             }

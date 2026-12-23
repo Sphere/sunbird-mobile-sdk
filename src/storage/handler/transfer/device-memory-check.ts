@@ -1,7 +1,6 @@
 import {TransferContentContext} from '../transfer-content-handler';
 import {DbService} from '../../../db';
 import {FileService} from '../../../util/file/def/file-service';
-import {getSdkPlatform} from '../../../util/platform/platform-util';
 import {ContentStorageHandler} from '../../../content/handlers/content-storage-handler';
 import {ContentSpaceUsageSummaryResponse} from '../../../content';
 import {ContentUtil} from '../../../content/util/content-util';
@@ -14,7 +13,7 @@ export class DeviceMemoryCheck {
 
     execute(context: TransferContentContext): Observable<TransferContentContext> {
         return defer(async () => {
-            const usableSpace = await this.getFreeUsableSpace(context.destinationFolder!);
+            const usableSpace = await this.getFreeUsableSpace();
             const storageHandler = new ContentStorageHandler(this.dbService);
             const contentStorageResponse: ContentSpaceUsageSummaryResponse[] = await storageHandler.getContentUsageSummary(
                 [context.sourceFolder!]);
@@ -31,17 +30,8 @@ export class DeviceMemoryCheck {
         });
     }
 
-    private async getFreeUsableSpace(directory: string): Promise<number> {
-        if (getSdkPlatform() === 'capacitor') {
-            return this.fileService.getFreeDiskSpace();
-        }
-        return new Promise<number>((resolve, reject) => {
-            sbutility.getFreeUsableSpace(directory, (space) => {
-                resolve(Number(space));
-            }, (e) => {
-                reject(e);
-            });
-        });
+    private async getFreeUsableSpace(): Promise<number> {
+        return this.fileService.getFreeDiskSpace();
     }
 
 }

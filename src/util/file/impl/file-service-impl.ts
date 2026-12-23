@@ -9,7 +9,6 @@ import {
 } from '../index';
 import { Filesystem, Encoding, FileInfo, Directory } from '@capacitor/filesystem';
 import { registerPlugin } from '@capacitor/core';
-import { getSdkPlatform } from '../../platform/platform-util';
 import { Path } from '../util/path';
 
 interface DiskSpacePluginInterface {
@@ -106,35 +105,20 @@ export class FileServiceImpl implements FileService {
     }
 
     readFileFromAssets(fileName: string): Promise<string> {
-        if (getSdkPlatform() === 'capacitor') {
-            // Native sbutility.readFromAssets strips only the "file:///android_asset/" prefix
-            // and opens the remainder (e.g. "www/assets/...") via Android's AssetManager,
-            // which reads from the APK's assets/ folder (Cordova's build places web content
-            // at assets/www/). Capacitor instead copies webDir's *contents* (not the folder
-            // itself, see sphere-mobile's capacitor.config.ts webDir: "www") into assets/public/
-            // and serves that as the web root, so a file at source www/assets/foo.json is
-            // reachable at the relative URL assets/foo.json. Strip both prefixes and fetch.
-            // Best-effort pending device verification — see phase-7-summary.md.
-            const relativePath = fileName
-                .replace(/^file:\/\/\/android_asset\//, '')
-                .replace(/^www\//, '');
-            return fetch(relativePath).then((response) => {
-                if (!response.ok) {
-                    throw new Error(`Failed to read asset: ${relativePath} (${response.status})`);
-                }
-                return response.text();
-            });
-        }
-        return new Promise<string>((resolve, reject) => {
-            try {
-                sbutility.readFromAssets(fileName, (entry: string) => {
-                    resolve(entry);
-                }, err => {
-                    reject(err);
-                });
-            } catch (xc) {
-                reject(xc);
+        // Callers may pass Cordova-style asset paths ("file:///android_asset/www/assets/...").
+        // Capacitor copies webDir's *contents* (not the folder itself, see sphere-mobile's
+        // capacitor.config.ts webDir: "www") into assets/public/ and serves that as the web
+        // root, so a file at source www/assets/foo.json is reachable at the relative URL
+        // assets/foo.json. Strip both prefixes and fetch.
+        // Best-effort pending device verification — see phase-7-summary.md.
+        const relativePath = fileName
+            .replace(/^file:\/\/\/android_asset\//, '')
+            .replace(/^www\//, '');
+        return fetch(relativePath).then((response) => {
+            if (!response.ok) {
+                throw new Error(`Failed to read asset: ${relativePath} (${response.status})`);
             }
+            return response.text();
         });
     }
 

@@ -42,7 +42,6 @@ jest.mock('../handler/import/transport-processed-telemetry');
 jest.mock('../handler/import/update-imported-telemetry-metadata');
 jest.mock('../handler/import/generate-import-telemetry-share');
 jest.mock('../handler/telemetry-sync-handler');
-declare const sbutility;
 
 
 describe('TelemetryServiceImpl', () => {
@@ -177,17 +176,15 @@ describe('TelemetryServiceImpl', () => {
   });
 
   describe('preInit()', () => {
-    // Capacitor mode has no install-referrer (UTM) source yet: getInitialUtmParameters() resolves to []
-    // instead of calling the Cordova sbutility.getUtmInfo, so campaign parameters are never overwritten.
+    // There is no install-referrer (UTM) source yet: getInitialUtmParameters() resolves to [],
+    // so campaign parameters are never overwritten.
     const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-    it('should not fetch utm parameters from the Cordova plugin and leave campaign parameters empty', (done) => {
-      sbutility.getUtmInfo = jest.fn((a, b) => a({ val: [{ utmSource: 'google-play' }] }));
+    it('should leave campaign parameters empty', (done) => {
       telemetryService.updateCampaignParameters([]);
       telemetryService.preInit().subscribe(async (result) => {
         await flush();
         expect(result).toBeUndefined();
-        expect(sbutility.getUtmInfo).not.toHaveBeenCalled();
         expect(telemetryService['campaignParameters']).toEqual([]);
         done();
       });
@@ -215,11 +212,9 @@ describe('TelemetryServiceImpl', () => {
         realProcess.removeListener('unhandledRejection', onUnhandled);
         previousListeners.forEach((l) => realProcess.on('unhandledRejection', l as any));
       };
-      sbutility.getUtmInfo = jest.fn((a, b) => b({ error: 'errpr-part' }));
       telemetryService.preInit().subscribe(() => {
         setTimeout(() => {
           restoreListeners();
-          expect(sbutility.getUtmInfo).not.toHaveBeenCalled();
           expect(onUnhandled).not.toHaveBeenCalled();
           done();
         }, 0);

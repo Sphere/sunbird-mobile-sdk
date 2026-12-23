@@ -1,5 +1,4 @@
 import { DownloadManager } from 'capacitor-plugin-downloadmanager';
-import { getSdkPlatform } from '../../platform/platform-util';
 import {
     DownloadManagerApi,
     DownloadSpeedLog,
@@ -10,15 +9,11 @@ import {
 
 export { DownloadManagerApi };
 
-// Global set by cordova-plugin-android-downloadmanager (Cordova mode only).
-declare const downloadManager: DownloadManagerApi;
-
 /**
  * Callback-style adapter over the promise-based `capacitor-plugin-downloadmanager`,
- * with the same shape as the Cordova `downloadManager` global (types in
- * `../def/download-manager-api.ts`), so the download, content,
- * course and certificate services and the telemetry auto-sync use one API on both
- * platforms through getDownloadManager().
+ * with a callback-style API (types in `../def/download-manager-api.ts`), so the
+ * download, content, course and certificate services and the telemetry
+ * auto-sync use one API through getDownloadManager().
  */
 function createDownloadManagerShim(): DownloadManagerApi {
     return {
@@ -49,17 +44,13 @@ function createDownloadManagerShim(): DownloadManagerApi {
 let capacitorShim: DownloadManagerApi | undefined;
 
 /**
- * The download manager for the current platform: in Capacitor mode the shim
- * over `capacitor-plugin-downloadmanager` (created on first use, so callers no
- * longer depend on DownloadServiceCapacitorImpl having been constructed first);
- * otherwise the global from cordova-plugin-android-downloadmanager.
+ * The download manager: the shim over `capacitor-plugin-downloadmanager`
+ * (created on first use, so callers do not depend on
+ * DownloadServiceCapacitorImpl having been constructed first).
  */
 export function getDownloadManager(): DownloadManagerApi {
-    if (getSdkPlatform() === 'capacitor') {
-        if (!capacitorShim) {
-            capacitorShim = createDownloadManagerShim();
-        }
-        return capacitorShim;
+    if (!capacitorShim) {
+        capacitorShim = createDownloadManagerShim();
     }
-    return downloadManager;
+    return capacitorShim;
 }

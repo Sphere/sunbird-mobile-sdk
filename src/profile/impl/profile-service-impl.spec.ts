@@ -61,8 +61,16 @@ import {CsUserService} from '@project-sunbird/client-services/services/user';
 import {CsModule} from '@project-sunbird/client-services';
 import { UniqueId } from '../../db/util/unique-id';
 import { DeleteProfileDataHandler } from '../handler/delete-profile-data.handler';
+import { InAppBrowser } from '@capgo/inappbrowser';
 
 jest.mock('../handler/tenant-info-handler');
+jest.mock('@capgo/inappbrowser', () => ({
+    InAppBrowser: {
+        openWebView: jest.fn(() => Promise.resolve()),
+        addListener: jest.fn(),
+        close: jest.fn(() => Promise.resolve())
+    }
+}));
 jest.mock('../handler/get-server-profile-details-handler');
 jest.mock('../handler/accept-term-condition-handler');
 jest.mock('../handler/is-profile-already-in-use-handler');
@@ -725,13 +733,10 @@ describe.only('ProfileServiceImpl', () => {
                     accessToken: 'SAMPLE_ACCESS_TOKEN_2'
                 }
             };
-            jest.spyOn(global['cordova']['InAppBrowser'], 'open').mockImplementation(() => {
-                return {
-                    addEventListener: (_, cb) => {
-                        cb({ url: 'xyz/oauth2callback' });
-                    },
-                    close: () => { }
-                };
+            const listenerHandle = { remove: jest.fn() };
+            (InAppBrowser.addListener as jest.Mock).mockImplementation(async (_, cb) => {
+                setTimeout(() => cb({ url: 'xyz/oauth2callback' }));
+                return listenerHandle;
             });
             // act
             profileService.mergeServerProfiles(request).subscribe(() => {
@@ -750,7 +755,13 @@ describe.only('ProfileServiceImpl', () => {
                         }),
                     })
                 );
-                done();
+                setTimeout(() => {
+                    expect(InAppBrowser.openWebView).toHaveBeenCalledWith({ url: expect.stringContaining('/logout?redirect_uri=') });
+                    expect(InAppBrowser.addListener).toHaveBeenCalledWith('urlChangeEvent', expect.any(Function));
+                    expect(InAppBrowser.close).toHaveBeenCalled();
+                    expect(listenerHandle.remove).toHaveBeenCalled();
+                    done();
+                }, 10);
             });
         });
     });

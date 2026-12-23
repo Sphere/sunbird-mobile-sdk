@@ -3,13 +3,6 @@ import { FileService } from '../../../util/file/def/file-service';
 import { ContentEntry } from '../../../content/db/schema';
 import { MoveContentResponse, MoveContentStatus, TransferContentContext } from '../transfer-content-handler';
 import { ExistingContentAction } from '../..';
-import { getSdkPlatform } from '../../../util/platform/platform-util';
-
-jest.mock('../../../util/platform/platform-util', () => ({
-    getSdkPlatform: jest.fn(() => 'cordova')
-}));
-
-declare const sbutility;
 
 describe('ValidateDestinationFolder', () => {
     let validateDestinationFolder: ValidateDestinationFolder;
@@ -50,19 +43,26 @@ describe('ValidateDestinationFolder', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
-        (getSdkPlatform as jest.Mock).mockReturnValue('cordova');
     });
 
     it('should be create a instance of ValidateDestinationFolder', () => {
         expect(validateDestinationFolder).toBeTruthy();
     });
 
+    it('should normalize to file uri and probe writability with createDir', (done) => {
+        mockFileService.createDir = jest.fn().mockResolvedValue({ nativeURL: 'IGNORED' });
+        mockFileService.exists = jest.fn().mockResolvedValue({ nativeURL: 'file:///storage/content' });
+        validateDestinationFolder.execute(getRequest('/storage/')).subscribe((ctx) => {
+            expect(mockFileService.createDir).toHaveBeenCalledWith('file:///storage/', false);
+            expect(mockFileService.exists).toHaveBeenCalledWith('file:///storage/content');
+            expect(ctx.destinationFolder).toBe('file:///storage/content');
+            done();
+        });
+    });
+
     it('should use existing directory nativeURL when directory exists', (done) => {
         // arrange
-        spyOn(sbutility, 'canWrite').and.callFake((a, b, c) => {
-            setTimeout(() => b(), 0);
-        });
-        const request = getRequest('SAMPLE_DESTINATION_FOLDER/');
+        const request = getRequest('/SAMPLE_DESTINATION_FOLDER/');
         mockFileService.exists = jest.fn().mockResolvedValue({
             isFile: false,
             isDirectory: true,
@@ -73,10 +73,10 @@ describe('ValidateDestinationFolder', () => {
         mockFileService.createDir = jest.fn().mockResolvedValue({});
         // act
         validateDestinationFolder.execute(request).subscribe((ctx) => {
-            // assert
-            expect(sbutility.canWrite).toHaveBeenCalledWith('SAMPLE_DESTINATION_FOLDER/', expect.any(Function), expect.any(Function));
-            expect(mockFileService.exists).toHaveBeenCalledWith('SAMPLE_DESTINATION_FOLDER/content');
-            expect(mockFileService.createDir).not.toHaveBeenCalled();
+            // assert: createDir is used only as the writability probe
+            expect(mockFileService.createDir).toHaveBeenCalledTimes(1);
+            expect(mockFileService.createDir).toHaveBeenCalledWith('file:///SAMPLE_DESTINATION_FOLDER/', false);
+            expect(mockFileService.exists).toHaveBeenCalledWith('file:///SAMPLE_DESTINATION_FOLDER/content');
             expect(ctx.destinationFolder).toBe('file:///SAMPLE_DESTINATION_FOLDER/content/');
             done();
         });
@@ -84,10 +84,7 @@ describe('ValidateDestinationFolder', () => {
 
     it('should create directory when existing entry has no nativeURL', (done) => {
         // arrange
-        spyOn(sbutility, 'canWrite').and.callFake((a, b, c) => {
-            setTimeout(() => b(), 0);
-        });
-        const request = getRequest('SAMPLE_DESTINATION_FOLDER/');
+        const request = getRequest('/SAMPLE_DESTINATION_FOLDER/');
         mockFileService.exists = jest.fn().mockResolvedValue({
             isFile: true,
             isDirectory: true,
@@ -95,13 +92,13 @@ describe('ValidateDestinationFolder', () => {
             fullPath: 'SAMPLE_FULL_PATH',
             nativeURL: ''
         });
-        mockFileService.createDir = jest.fn().mockResolvedValue({
-            nativeURL: 'CREATED_URL'
-        });
+        mockFileService.createDir = jest.fn()
+            .mockResolvedValueOnce({})
+            .mockResolvedValueOnce({ nativeURL: 'CREATED_URL' });
         // act
         validateDestinationFolder.execute(request).subscribe((ctx) => {
             // assert
-            expect(mockFileService.createDir).toHaveBeenCalledWith('SAMPLE_DESTINATION_FOLDER/content', false);
+            expect(mockFileService.createDir).toHaveBeenNthCalledWith(2, 'file:///SAMPLE_DESTINATION_FOLDER/content', false);
             expect(ctx.destinationFolder).toBe('CREATED_URL');
             done();
         });
@@ -109,10 +106,7 @@ describe('ValidateDestinationFolder', () => {
 
     it('should create a directory when it does not exist', (done) => {
         // arrange
-        spyOn(sbutility, 'canWrite').and.callFake((a, b, c) => {
-            setTimeout(() => b(), 0);
-        });
-        const request = getRequest('SAMPLE_DESTINATION_FOLDER/content/');
+        const request = getRequest('/SAMPLE_DESTINATION_FOLDER/content/');
         mockFileService.exists = jest.fn().mockRejectedValue({ code: 1 });
         mockFileService.createDir = jest.fn().mockResolvedValue({
             isFile: false,
@@ -124,20 +118,19 @@ describe('ValidateDestinationFolder', () => {
         // act
         validateDestinationFolder.execute(request).subscribe((ctx) => {
             // assert
-            expect(mockFileService.exists).toHaveBeenCalledWith('SAMPLE_DESTINATION_FOLDER/content/');
-            expect(mockFileService.createDir).toHaveBeenCalledWith('SAMPLE_DESTINATION_FOLDER/content/', false);
+            expect(mockFileService.exists).toHaveBeenCalledWith('file:///SAMPLE_DESTINATION_FOLDER/content/');
+            expect(mockFileService.createDir).toHaveBeenNthCalledWith(2, 'file:///SAMPLE_DESTINATION_FOLDER/content/', false);
             expect(ctx.destinationFolder).toBe('NEW_DIR_URL');
             done();
         });
     });
 
     it('should error when createDir fails after exists fails', (done) => {
-        spyOn(sbutility, 'canWrite').and.callFake((a, b, c) => {
-            setTimeout(() => b(), 0);
-        });
         mockFileService.exists = jest.fn().mockRejectedValue({ code: 1 });
-        mockFileService.createDir = jest.fn().mockRejectedValue('CREATE_FAILED');
-        validateDestinationFolder.execute(getRequest('SAMPLE/')).subscribe(() => {
+        mockFileService.createDir = jest.fn()
+            .mockResolvedValueOnce({})
+            .mockRejectedValueOnce('CREATE_FAILED');
+        validateDestinationFolder.execute(getRequest('/SAMPLE/')).subscribe(() => {
             fail();
         }, (e) => {
             expect(e.message).toBe('CREATE_FAILED');
@@ -145,44 +138,14 @@ describe('ValidateDestinationFolder', () => {
         });
     });
 
-    it('should error when destination is not writable', (done) => {
-        spyOn(sbutility, 'canWrite').and.callFake((a, b, c) => {
-            setTimeout(() => c('NOT_WRITABLE'), 0);
-        });
+    it('should error when createDir probe fails', (done) => {
+        mockFileService.createDir = jest.fn().mockRejectedValue(new Error('EACCES'));
         mockFileService.exists = jest.fn();
-        validateDestinationFolder.execute(getRequest('SAMPLE/')).subscribe(() => {
-            fail();
-        }, (e) => {
+        validateDestinationFolder.execute(getRequest('file:///storage/')).subscribe(() => fail(), (e) => {
             expect(e.message).toBe('Destination is not writable');
+            expect(mockFileService.createDir).toHaveBeenCalledWith('file:///storage/', false);
             expect(mockFileService.exists).not.toHaveBeenCalled();
             done();
-        });
-    });
-
-    describe('capacitor platform', () => {
-        beforeEach(() => {
-            (getSdkPlatform as jest.Mock).mockReturnValue('capacitor');
-        });
-
-        it('should normalize to file uri and probe writability with createDir', (done) => {
-            mockFileService.createDir = jest.fn().mockResolvedValue({ nativeURL: 'IGNORED' });
-            mockFileService.exists = jest.fn().mockResolvedValue({ nativeURL: 'file:///storage/content' });
-            validateDestinationFolder.execute(getRequest('/storage/')).subscribe((ctx) => {
-                expect(mockFileService.createDir).toHaveBeenCalledWith('file:///storage/', false);
-                expect(mockFileService.exists).toHaveBeenCalledWith('file:///storage/content');
-                expect(ctx.destinationFolder).toBe('file:///storage/content');
-                done();
-            });
-        });
-
-        it('should error when createDir probe fails', (done) => {
-            mockFileService.createDir = jest.fn().mockRejectedValue(new Error('EACCES'));
-            mockFileService.exists = jest.fn();
-            validateDestinationFolder.execute(getRequest('file:///storage/')).subscribe(() => fail(), (e) => {
-                expect(e.message).toBe('Destination is not writable');
-                expect(mockFileService.createDir).toHaveBeenCalledWith('file:///storage/', false);
-                done();
-            });
         });
     });
 });

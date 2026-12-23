@@ -71,7 +71,7 @@ import { CreateTempLoc } from '../handlers/export/create-temp-loc';
 import { SearchRequest } from '../def/search-request';
 import { ContentSearchApiHandler } from '../handlers/import/content-search-api-handler';
 import { ArrayUtil } from '../../util/array-util';
-import { getPlatform, getSdkPlatform } from '../../util/platform/platform-util';
+import { getPlatform } from '../../util/platform/platform-util';
 import { FileUtil } from '../../util/file/util/file-util';
 import { DownloadRequest, DownloadService } from '../../util/download';
 import { DownloadCompleteDelegate } from '../../util/download/def/download-complete-delegate';
@@ -544,7 +544,7 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
 
     importEcar(ecarImportRequest: EcarImportRequest): Observable<ContentImportResponse[]> {
         return from(this.fileService.exists(ecarImportRequest.sourceFilePath).then(async (entry: any) => {
-            if (getSdkPlatform() === 'capacitor' && ContentServiceImpl.isUnusableDestinationFolder(ecarImportRequest.destinationFolder)) {
+            if (ContentServiceImpl.isUnusableDestinationFolder(ecarImportRequest.destinationFolder)) {
                 // Rescue path: download requests persisted in SharedPreferences by earlier runs
                 // (before CapacitorDeviceInfoImpl.getStorageVolumes() returned a real
                 // contentStoragePath) carry an empty or root-only destinationFolder ('', '/',
@@ -1040,42 +1040,21 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
     }
 
     private async copyFile(sourcePath: string, destinationPath: string, fileName: string): Promise<boolean> {
-        if (getSdkPlatform() === 'capacitor') {
-            // Same as the Cordova branch: a failed copy is logged, not thrown, because
-            // downloadTranscriptFile() does not wait for it.
-            try {
-                await this.fileService.copyFile(sourcePath, fileName, destinationPath, fileName);
-                return true;
-            } catch (err) {
-                console.error(err);
-                return false;
-            }
+        // A failed copy is logged, not thrown, because downloadTranscriptFile() does not wait for it.
+        try {
+            await this.fileService.copyFile(sourcePath, fileName, destinationPath, fileName);
+            return true;
+        } catch (err) {
+            console.error(err);
+            return false;
         }
-        return new Promise<boolean>((resolve: (value: boolean | PromiseLike<boolean>) => void, reject) => {
-            sbutility.copyFile(sourcePath, destinationPath, fileName,
-                () => {
-                    resolve(true);
-                }, err => {
-                    console.error(err);
-                    resolve(err);
-                });
-        });
     }
 
     private async deleteFolder(deletedirectory: string): Promise<undefined> {
         if (!deletedirectory) {
             return;
         }
-        if (getSdkPlatform() === 'capacitor') {
-            await this.fileService.removeRecursively(deletedirectory);
-            return undefined;
-        }
-        return new Promise<undefined>((resolve: (value: undefined) => void, reject) => {
-            sbutility.rm(deletedirectory, '', () => {
-                resolve(undefined);
-            }, (e) => {
-                reject(e);
-            });
-        });
+        await this.fileService.removeRecursively(deletedirectory);
+        return undefined;
     }
 }

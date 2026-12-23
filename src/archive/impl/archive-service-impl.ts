@@ -18,7 +18,7 @@ import { ProducerData, ShareDirection, ShareType, TelemetryService, TelemetrySha
 import { ZipService } from '../../util/zip/def/zip-service';
 import { InvalidRequestError } from '..';
 import { TelemetryImportDelegate } from '../import/impl/telemetry-import-delegate';
-import { getPlatform, getSdkPlatform } from '../../util/platform/platform-util';
+import { getPlatform } from '../../util/platform/platform-util';
 import { InvalidArchiveError } from '../import/error/invalid-archive-error';
 import { TelemetryArchivePackageMeta } from '../export/def/telemetry-archive-package-meta';
 import { FileUtil } from '../../util/file/util/file-util';
@@ -390,14 +390,9 @@ export class ArchiveServiceImpl implements ArchiveService {
                 observer.error(e);
             };
 
-            if (getSdkPlatform() === 'capacitor') {
-                this.fileService.copyFile(sourceDirectory, fileName, destinationDirectory, fileName)
-                    .then(onCopied)
-                    .catch(onCopyError);
-                return;
-            }
-
-            sbutility.copyFile(sourceDirectory, destinationDirectory, fileName, onCopied, onCopyError);
+            this.fileService.copyFile(sourceDirectory, fileName, destinationDirectory, fileName)
+                .then(onCopied)
+                .catch(onCopyError);
         }).pipe(
             mapTo({
                 ...progress,

@@ -52,7 +52,7 @@ import {NetworkQueue} from '../../api/network-queue';
 import {AuthService} from '../../auth';
 import * as qs from 'qs';
 import {GetLearnerCertificateHandler} from '../handlers/get-learner-certificate-handler';
-import { getPlatform, getSdkPlatform } from '../../util/platform/platform-util';
+import { getPlatform } from '../../util/platform/platform-util';
 import { Browser } from '@capacitor/browser';
 import {LearnerCertificate} from '../def/get-learner-certificate-response';
 import {OfflineAssessmentScoreProcessor} from './offline-assessment-score-processor';
@@ -394,23 +394,12 @@ export class CourseServiceImpl implements CourseService {
 
             const accessToken = session.managed_access_token || session.access_token;
 
-            if (getSdkPlatform() === 'capacitor') {
-                Browser.open({
-                    url: CourseServiceImpl.buildUrl(this.sdkConfig.apiConfig.host, CourseServiceImpl.DISCUSSION_FORUM_ENDPOINT, {
-                        'access_token': accessToken,
-                        'returnTo': `/category/${request.forumId}`
-                    })
-                });
-            } else {
-                cordova.InAppBrowser.open(
-                    CourseServiceImpl.buildUrl(this.sdkConfig.apiConfig.host, CourseServiceImpl.DISCUSSION_FORUM_ENDPOINT, {
-                        'access_token': accessToken,
-                        'returnTo': `/category/${request.forumId}`
-                    }),
-                    '_blank',
-                    'zoom=no,clearcache=yes,clearsessioncache=yes,cleardata=yes,hideurlbar=yes,hidenavigationbuttons=true'
-                );
-            }
+            Browser.open({
+                url: CourseServiceImpl.buildUrl(this.sdkConfig.apiConfig.host, CourseServiceImpl.DISCUSSION_FORUM_ENDPOINT, {
+                    'access_token': accessToken,
+                    'returnTo': `/category/${request.forumId}`
+                })
+            });
 
             return true;
         });

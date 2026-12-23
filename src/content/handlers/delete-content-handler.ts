@@ -8,7 +8,6 @@ import {ContentKeys} from '../../preference-keys';
 import {ArrayUtil} from '../../util/array-util';
 import {FileUtil} from '../../util/file/util/file-util';
 import { map } from 'rxjs/operators';
-import { getSdkPlatform } from '../../util/platform/platform-util';
 import { Path } from '../../util/file/util/path';
 
 export class DeleteContentHandler {
@@ -169,58 +168,32 @@ export class DeleteContentHandler {
 
     /** @internal */
     private async rm(directoryPath, directoryToBeSkipped): Promise<boolean> {
-        if (getSdkPlatform() === 'capacitor') {
-            // Native rm(dir, skip) does skip.equals(child.getName()) with no split on ':' —
-            // since callers always pass a colon-joined pair, it never matches a real single
-            // filename, so this has always behaved as a plain recursive delete in practice.
-            try {
-                await this.fileService.removeRecursively(Path.ensureFileUri(directoryPath));
-                return true;
-            } catch (xc) {
-                console.error(xc);
-                return Promise.reject(false);
-            }
+        // Native rm(dir, skip) does skip.equals(child.getName()) with no split on ':' —
+        // since callers always pass a colon-joined pair, it never matches a real single
+        // filename, so this has always behaved as a plain recursive delete in practice.
+        try {
+            await this.fileService.removeRecursively(Path.ensureFileUri(directoryPath));
+            return true;
+        } catch (xc) {
+            console.error(xc);
+            return Promise.reject(false);
         }
-        return new Promise<boolean>((resolve, reject) => {
-            try {
-                sbutility.rm(directoryPath, directoryToBeSkipped, (status: boolean) => {
-                    resolve(status);
-                }, (err: boolean) => {
-                    console.error(err);
-                    reject(false);
-                });
-            } catch (xc) {
-                console.error(xc);
-                reject(false);
-            }
-        });
     }
 
     // TODO: move this method to file-service
     private async getMetaData(fileMapList: any[]) {
-        if (getSdkPlatform() === 'capacitor') {
-            const result: { [identifier: string]: { size: number, lastModifiedTime: number } } = {};
-            for (const item of fileMapList) {
-                try {
-                    const meta = await this.fileService.getMetaData(Path.ensureFileUri(item.path));
-                    result[item.identifier] = { size: meta.size, lastModifiedTime: meta.modificationTime.getTime() };
-                } catch (e) {
-                    // Content directory is already gone (deleted just above, or in a prior
-                    // partial delete) - that's the expected end state here, not a failure.
-                    result[item.identifier] = { size: 0, lastModifiedTime: Date.now() };
-                }
+        const result: { [identifier: string]: { size: number, lastModifiedTime: number } } = {};
+        for (const item of fileMapList) {
+            try {
+                const meta = await this.fileService.getMetaData(Path.ensureFileUri(item.path));
+                result[item.identifier] = { size: meta.size, lastModifiedTime: meta.modificationTime.getTime() };
+            } catch (e) {
+                // Content directory is already gone (deleted just above, or in a prior
+                // partial delete) - that's the expected end state here, not a failure.
+                result[item.identifier] = { size: 0, lastModifiedTime: Date.now() };
             }
-            return result;
         }
-        return new Promise((resolve, reject) => {
-            sbutility.getMetaData(fileMapList,
-                (entry) => {
-                    resolve(entry);
-                }, err => {
-                    console.error(err);
-                    reject(err);
-                });
-        });
+        return result;
     }
 
 }

@@ -15,7 +15,6 @@ import { UpdateSizeOnDevice } from './update-size-on-device';
 
 jest.mock('./update-size-on-device');
 
-declare const sbutility;
 
 describe('ExtractPayloads', () => {
     let extractPayloads: ExtractPayloads;
@@ -71,17 +70,6 @@ describe('ExtractPayloads', () => {
     describe('execute', () => {
         it('should count how many contents are imported', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             const existingContentModel = {
                 identifier: { path: 'http://' },
                 server_data: 'SERVER_DATA',
@@ -153,10 +141,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for skippedItemsIdentifier', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, rs, err) => {
-                rs();
-                err(new Error('SOME-ERROR'));
-            });
 
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -253,17 +237,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for file unzip', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.PARENT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -339,17 +312,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for file unzip error part', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.PARENT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -425,17 +387,6 @@ describe('ExtractPayloads', () => {
 
        it('should count how many contents are imported for inline', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.PARENT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -509,17 +460,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for getContentVisibility', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.PARENT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -593,17 +533,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for online', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.PARENT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -677,17 +606,6 @@ describe('ExtractPayloads', () => {
 
         it('should count how many contents are imported for offline', (done) => {
             // arrange
-            sbutility.createDirectories = jest.fn((_, __, cb) => {
-                cb({
-                    identifier: { path: 'http://' },
-                        server_data: 'SERVER_DATA',
-                        local_data: '{"children": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-                        mime_type: 'MIME_TYPE',
-                        manifest_version: 'MAINFEST_VERSION',
-                        content_type: 'CONTENT_TYPE',
-                        content_state: 2,
-                });
-            });
             jest.spyOn(ContentUtil, 'readVisibility').mockReturnValue(Visibility.DEFAULT);
             const existingContentModel = {
                 identifier: 'sample-id',
@@ -1064,9 +982,6 @@ describe('ExtractPayloads', () => {
             }]
         } as any;
 
-        sbutility.createDirectories = jest.fn((_, __, rs, err) => {
-            rs({ 'do_root_course': { path: 'SAMPLE_PATH' } });
-        });
         (mockEventsBusService.emit as jest.Mock).mockReturnValue(of());
         (mockGetContentDetailsHandler.fetchFromDBForAll as jest.Mock).mockReturnValue(of([existingRow]));
         mockFileService.createDir = jest.fn().mockResolvedValue({ nativeURL: 'sample-native-url' });
