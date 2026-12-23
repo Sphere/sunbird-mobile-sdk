@@ -1,6 +1,7 @@
 import {DbService} from '../../../db';
 import {ArrayUtil} from '../../../util/array-util';
 import {FileService} from '../../../util/file/def/file-service';
+import {Metadata} from '../../../util/file';
 import {Response} from '../../../api';
 import {ErrorCode} from '../../../content';
 import {ExportProfileContext} from '../../def/export-profile-context';

@@ -28,7 +28,6 @@ const DiskSpacePlugin = registerPlugin<DiskSpacePluginInterface>('DiskSpacePlugi
 @injectable()
 export class FileServiceImpl implements FileService {
 
-    private fileSystem: FileSystem;
     private initialized = false;
 
     /**

@@ -47,12 +47,12 @@ Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 
 
 | # | Gap | Fix |
 |---|---|---|
-| A | Deleting every `plugins/*.d.ts` breaks the build. Download, course, certificate, content and telemetry code use types from `cordova-plugin-android-downloadmanager.d.ts` | Move those types into `src/util/download/` first |
-| B | `clean-up-exported-file.ts:37` (`Metadata`) and `file-service-impl.ts:31` (`FileSystem`) use types from `cordova-plugin-file.d.ts` | Import `Metadata` from `src/util/file`; delete the unused `fileSystem` field |
-| C | `certificate-service-impl.ts:140,148` uses `DownloadStatus` with no import. It compiles because of the typing file but would crash at runtime. The app never calls this method (`downloadLegacyeCertificate`) | Import `DownloadStatus` from `util/download`, as `course-service-impl.ts` does |
+| A | Deleting every `plugins/*.d.ts` breaks the build. Download, course, certificate, content and telemetry code use types from `cordova-plugin-android-downloadmanager.d.ts` | **Done 22 Dec (not committed):** types moved to `src/util/download/def/download-manager-api.ts` and imported by the 5 callers. Trial without the download manager and file typings: only the Cordova `download-service-impl.ts` (deleted in step 3) fails |
+| B | `clean-up-exported-file.ts:37` (`Metadata`) and `file-service-impl.ts:31` (`FileSystem`) use types from `cordova-plugin-file.d.ts` | **Done 22 Dec (not committed):** `Metadata` imported from `src/util/file`; unused `fileSystem` field deleted |
+| C | `certificate-service-impl.ts:140,148` uses `DownloadStatus` with no import. It compiles because of the typing file but would crash at runtime. The app never calls this method (`downloadLegacyeCertificate`) | **Done 22 Dec (not committed):** `DownloadStatus` imported from `util/download` |
 | D | `platform: 'web'` also uses the Cordova classes (database, device, app info, zip, download, network) | Remove `web` too; the app does not use it |
 | E | Before the SDK starts, the mode defaults to `cordova` and the platform to `android`, even on iPhone | Default to `capacitor`; remove the `window.device` fallbacks in `platform-util.ts` |
-| F | The SDK expects `client-services` 7.0.6; the app has 7.0.4 | Align the two |
+| F | The SDK expects `client-services` 7.0.6; the app has 7.0.4 | **Done 22 Dec (not committed):** SDK pinned to 7.0.4. It is a webpack external, so the app's 7.0.4 was already the one used at run time; 7.0.4 and 7.0.6 have the same code (7.0.6 only bumps `telemetry-sdk` and `jsonld`), so moving the app up would add dependencies for nothing |
 
 **To know about**
 

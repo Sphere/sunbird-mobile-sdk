@@ -108,6 +108,7 @@ import { GetChildQuestionSetHandler } from '../handlers/get-child-question-set-h
 import { FilePaths } from "../../services/file-path/file-path.enum";
 import { FilePathService } from '../../services/file-path/file-path.service';
 import {getDownloadManager} from '../../util/download/impl/download-manager';
+import {EnqueuedEntry, EnqueueRequest} from '../../util/download/def/download-manager-api';
 
 @injectable()
 export class ContentServiceImpl implements ContentService, DownloadCompleteDelegate, SdkServiceOnInitDelegate {

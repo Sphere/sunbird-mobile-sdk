@@ -39,6 +39,7 @@ import {SdkConfig} from '../../sdk-config';
 import {GetCertificateRequest} from '../def/get-certificate-request';
 import {AppInfo} from '../../util/app';
 import {DownloadStatus} from '../../util/download';
+import {EnqueuedEntry, EnqueueRequest} from '../../util/download/def/download-manager-api';
 import {DownloadCertificateResponse} from '../def/download-certificate-response';
 import {SunbirdTelemetry} from '../../telemetry';
 import * as MD5 from 'crypto-js/md5';

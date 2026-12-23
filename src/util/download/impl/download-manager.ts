@@ -1,12 +1,22 @@
 import { DownloadManager } from 'capacitor-plugin-downloadmanager';
 import { getSdkPlatform } from '../../platform/platform-util';
+import {
+    DownloadManagerApi,
+    DownloadSpeedLog,
+    EnqueuedEntry,
+    EnqueueFilter,
+    EnqueueRequest
+} from '../def/download-manager-api';
 
-export type DownloadManagerApi = typeof downloadManager;
+export { DownloadManagerApi };
+
+// Global set by cordova-plugin-android-downloadmanager (Cordova mode only).
+declare const downloadManager: DownloadManagerApi;
 
 /**
  * Callback-style adapter over the promise-based `capacitor-plugin-downloadmanager`,
- * with the same shape as the Cordova `downloadManager` global (declared in
- * `plugins/cordova-plugin-android-downloadmanager.d.ts`), so the download, content,
+ * with the same shape as the Cordova `downloadManager` global (types in
+ * `../def/download-manager-api.ts`), so the download, content,
  * course and certificate services and the telemetry auto-sync use one API on both
  * platforms through getDownloadManager().
  */
