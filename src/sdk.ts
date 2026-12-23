@@ -21,7 +21,6 @@ import {FileService} from './util/file/def/file-service';
 import {CachedItemStoreImpl} from './key-value-store/impl/cached-item-store-impl';
 import {PageAssembleService, PageServiceConfig} from './page';
 import {PageAssembleServiceImpl} from './page/impl/page-assemble-service-impl';
-import {SharedPreferencesLocalStorage} from './util/shared-preferences/impl/shared-preferences-local-storage';
 import {SharedPreferencesCapacitorImpl} from './util/shared-preferences/impl/shared-preferences-capacitor-impl';
 import {FileServiceImpl} from './util/file/impl/file-service-impl';
 import {ProfileSyllabusMigration} from './db/migrations/profile-syllabus-migration';
@@ -307,18 +306,12 @@ export class SunbirdSdk {
             new FrameworkMigration()
         ]);
 
-        switch (sdkConfig.platform) {
-            case 'web':
-                this._container.bind<SharedPreferences>(InjectionTokens.SHARED_PREFERENCES)
-                    .to(SharedPreferencesLocalStorage).inSingletonScope();
-                break;
-            case 'capacitor':
-                this._container.bind<SharedPreferences>(InjectionTokens.SHARED_PREFERENCES)
-                    .to(SharedPreferencesCapacitorImpl).inSingletonScope();
-                break;
-            default:
-                throw new Error('FATAL_ERROR: Invalid platform');
+        if (sdkConfig.platform !== 'capacitor') {
+            throw new Error('FATAL_ERROR: Invalid platform');
         }
+
+        this._container.bind<SharedPreferences>(InjectionTokens.SHARED_PREFERENCES)
+            .to(SharedPreferencesCapacitorImpl).inSingletonScope();
 
         this._container.bind<DbService>(InjectionTokens.DB_SERVICE).to(DbServiceCapacitorImpl).inSingletonScope();
 
@@ -412,9 +405,7 @@ export class SunbirdSdk {
 
         await CsModule.instance.init({
                 core: {
-                    httpAdapter: (sdkConfig.platform === 'web' || sdkConfig.platform === 'capacitor')
-                        ? 'HttpClientBrowserAdapter'
-                        : 'HttpClientCordovaAdapter',
+                    httpAdapter: 'HttpClientBrowserAdapter',
                     global: {
                         channelId: sdkConfig.apiConfig.api_authentication.channelId,
                         producerId: sdkConfig.apiConfig.api_authentication.producerId,

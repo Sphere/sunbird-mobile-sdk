@@ -1,6 +1,6 @@
 # Phase 8: remove Cordova from the SDK
 
-> **Status:** in progress (started 23 Dec): all 3 blockers cleared; removal rows 2 (shared files, `01f1ec4e`) and 3 (classes) done 23 Dec and checked on the emulator; next is row 4 (platform values) · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 23 Dec 2026
+> **Status:** in progress (started 23 Dec): all 3 blockers cleared; removal rows 2 (shared files, `01f1ec4e`) and 3 (classes, `c14dde9f`) committed 23 Dec; row 4 (platform values) done 23 Dec and checked on the emulator, not committed; next is row 5 (typings and mocks) · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 23 Dec 2026
 > **Branch:** `feature/capacitor8-cordova-removal` · **Older notes and reasoning:** [phase-8-history.md](phase-8-history.md) (sections 8 and 9 cited by other documents are there)
 
 ## 1. In short
@@ -68,7 +68,7 @@ Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 
 | 1. Prepare | Gaps A, B, C | `tsc`, Jest |
 | 2. Shared files | The Cordova branch in 23 files, found with `grep -rln "getSdkPlatform()" src` (skip specs and `platform-util.ts`). Make `fileService` required in `deletete-temp-dir.ts`, `copy-to-destination.ts`, `copy-asset.ts` | `tsc`, Jest · **Done 23 Dec, committed (`01f1ec4e`):** 34 places in 23 files now keep only the Capacitor code (net −488 lines); the 3 handlers take a required `fileService`; 4 Cordova-only tests removed, others converted. tsc clean, Jest 1,179 pass, `build:prod` OK |
 | 3. Classes | `db-cordova-service.ts`, `shared-preferences-android.ts`, `zip-service-impl.ts`, `device-info-impl.ts`, `app-info-impl.ts`, `network-info-service-impl.ts`, `download-service-impl.ts`, `webview-runner-impl.ts`, their 7 specs, their `sdk.ts` bindings, and the unused `process-event.ts` | `tsc`, Jest  · **Done 23 Dec:** 17 files deleted (3,643 lines); `sdk.ts` binds the Capacitor classes with no platform check and drops the `'cordova'` HTTP case. tsc clean, Jest 1,097 pass (85 tests went with the deleted specs), bundle 723 KB → 701 KB with no `sbutility.` left. Emulator: start-up, delete, re-download, offline PDF and video the same as row 2 |
-| 4. Platform values | `'cordova'` and `'web'` (gaps D, E) | `tsc`, Jest |
+| 4. Platform values | `'cordova'` and `'web'` (gaps D, E) | `tsc`, Jest  · **Done 23 Dec (not committed):** `SdkConfig.platform` accepts only `'capacitor'` (anything else stops start-up with `FATAL_ERROR: Invalid platform`, as before); the `'web'` preferences binding and the Cordova HTTP adapter choice removed; `platform-util.ts` has no `window.device` fallbacks and no unused `getSdkPlatform()` (before init it returns `android` and an empty device id, which is what the old fallback gave in this app). `SharedPreferencesLocalStorage` kept: two specs use it as an in-memory stand-in. tsc clean, Jest 1,098 pass, no Cordova code left in `src` (comments only). Emulator: same device id, logged in, Hindi, dark mode, offline PDF |
 | 5. Typings and mocks | The other 13 files in `plugins/`, then the download manager one after step 1; `src/__test__/cordova-mocks.js` and its `package.json` entry | `tsc`, Jest |
 | 6. Packages | Peers `sb-cordova-plugin-utility` and `cordova-plugin-awesome-shared-preferences`; dev dependency `cordova-plugin-android-downloadmanager` | `build:prod` |
 

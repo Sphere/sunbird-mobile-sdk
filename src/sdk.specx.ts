@@ -19,7 +19,7 @@ import {CsModule} from '@project-sunbird/client-services';
 import {AuthService} from './auth';
 
 const mockSdkConfig: SdkConfig = {
-    platform: 'cordova',
+    platform: 'capacitor',
     fileConfig: {},
     apiConfig: {
         host: 'some_build_config_BASE_URL',

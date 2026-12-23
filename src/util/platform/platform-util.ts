@@ -1,54 +1,35 @@
 import { Device } from '@capacitor/device';
 import * as SHA1 from 'crypto-js/sha1';
 
+// Values used until initPlatformUtil() has run. SdkImpl.init() calls it first,
+// so the services never see them; they match what the old window.device
+// fallback gave in this app, which has no cordova-plugin-device.
+const DEFAULT_PLATFORM = 'android';
+const DEFAULT_DEVICE_ID = '';
+
 let _platform: string | undefined;
 let _deviceId: string | undefined;
 let _osVersion: string | undefined;
-let _sdkPlatform: 'cordova' | 'web' | 'capacitor' = 'capacitor';
-let _initialized = false;
 
-export async function initPlatformUtil(sdkPlatform: 'cordova' | 'web' | 'capacitor'): Promise<void> {
-    _sdkPlatform = sdkPlatform;
-    if (sdkPlatform === 'capacitor') {
-        const [idResult, infoResult] = await Promise.all([
-            Device.getId(),
-            Device.getInfo()
-        ]);
-        _deviceId = SHA1(idResult.identifier).toString();
-        _platform = infoResult.platform;
-        _osVersion = infoResult.osVersion;
-    } else {
-        _platform = (typeof window !== 'undefined' && (window as any).device)
-            ? (window as any).device.platform.toLowerCase()
-            : 'android';
-        _deviceId = (typeof window !== 'undefined' && (window as any).device)
-            ? SHA1((window as any).device.uuid).toString()
-            : '';
+export async function initPlatformUtil(sdkPlatform: 'capacitor'): Promise<void> {
+    if (sdkPlatform !== 'capacitor') {
+        throw new Error('FATAL_ERROR: Invalid platform');
     }
-    _initialized = true;
+    const [idResult, infoResult] = await Promise.all([
+        Device.getId(),
+        Device.getInfo()
+    ]);
+    _deviceId = SHA1(idResult.identifier).toString();
+    _platform = infoResult.platform;
+    _osVersion = infoResult.osVersion;
 }
 
 export function getPlatform(): string {
-    if (_initialized && _platform !== undefined) {
-        return _platform;
-    }
-    // Cordova fallback — safe for Cordova path where window.device is available
-    return (typeof window !== 'undefined' && (window as any).device)
-        ? (window as any).device.platform.toLowerCase()
-        : 'android';
+    return _platform ?? DEFAULT_PLATFORM;
 }
 
 export function getDeviceId(): string {
-    if (_initialized && _deviceId !== undefined) {
-        return _deviceId;
-    }
-    return (typeof window !== 'undefined' && (window as any).device)
-        ? SHA1((window as any).device.uuid).toString()
-        : '';
-}
-
-export function getSdkPlatform(): 'cordova' | 'web' | 'capacitor' {
-    return _sdkPlatform;
+    return _deviceId ?? DEFAULT_DEVICE_ID;
 }
 
 const TELEMETRY_PLATFORM_NAMES: { [platform: string]: string } = {
@@ -58,15 +39,11 @@ const TELEMETRY_PLATFORM_NAMES: { [platform: string]: string } = {
 
 /**
  * Value for telemetry `pdata.platform`, e.g. "Android-14" or "iOS-18.2".
- * Capacitor mode uses @capacitor/device (read in initPlatformUtil) with the
- * same casing cordova-plugin-device gave, so existing reports keep matching.
- * Cordova mode, or before init, keeps the old window.device value.
+ * Read from @capacitor/device in initPlatformUtil, with the same casing
+ * cordova-plugin-device gave, so existing reports keep matching.
  */
 export function getTelemetryPlatform(): string {
-    if (_initialized && _sdkPlatform === 'capacitor' && _platform !== undefined) {
-        const name = TELEMETRY_PLATFORM_NAMES[_platform] || _platform;
-        return `${name}-${_osVersion}`;
-    }
-    const device = typeof window === 'undefined' ? undefined : (window as any).device;
-    return `${device?.platform}-${device?.version || device?.sdkVersion}`;
+    const platform = getPlatform();
+    const name = TELEMETRY_PLATFORM_NAMES[platform] || platform;
+    return `${name}-${_osVersion}`;
 }

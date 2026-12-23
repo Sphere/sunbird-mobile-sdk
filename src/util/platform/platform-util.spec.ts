@@ -58,19 +58,29 @@ describe('platform-util getTelemetryPlatform', () => {
         expect(util.getTelemetryPlatform()).toBe('Android-13');
     });
 
-    it('should use window.device in cordova mode', async () => {
-        (window as any).device = {platform: 'Android', version: '12', uuid: 'u'};
-        await util.initPlatformUtil('cordova');
-        expect(util.getTelemetryPlatform()).toBe('Android-12');
+    it('should reject any platform other than capacitor', async () => {
+        await expect(util.initPlatformUtil('cordova' as any)).rejects.toThrow('FATAL_ERROR: Invalid platform');
+        await expect(util.initPlatformUtil('web' as any)).rejects.toThrow('FATAL_ERROR: Invalid platform');
         expect(mockGetInfo).not.toHaveBeenCalled();
     });
 
-    it('should fall back to sdkVersion when window.device has no version', () => {
-        (window as any).device = {platform: 'Android', sdkVersion: '30'};
-        expect(util.getTelemetryPlatform()).toBe('Android-30');
+    it('should ignore window.device', async () => {
+        (window as any).device = {platform: 'iOS', version: '12', uuid: 'u'};
+        mockGetInfo.mockResolvedValue({platform: 'android', osVersion: '14'});
+        await util.initPlatformUtil('capacitor');
+        expect(util.getPlatform()).toBe('android');
+        expect(util.getTelemetryPlatform()).toBe('Android-14');
     });
 
-    it('should return the old undefined value before init when there is no window.device', () => {
-        expect(util.getTelemetryPlatform()).toBe('undefined-undefined');
+    it('should hash the Capacitor device id', async () => {
+        mockGetInfo.mockResolvedValue({platform: 'android', osVersion: '14'});
+        await util.initPlatformUtil('capacitor');
+        expect(util.getDeviceId()).toBe('a9993e364706816aba3e25717850c26c9cd0d89d');
+    });
+
+    it('should return the defaults before init', () => {
+        expect(util.getPlatform()).toBe('android');
+        expect(util.getDeviceId()).toBe('');
+        expect(util.getTelemetryPlatform()).toBe('Android-undefined');
     });
 });
