@@ -6,6 +6,19 @@ import {of} from 'rxjs';
 import {take} from 'rxjs/operators';
 import advanceTimersByTime = jest.advanceTimersByTime;
 
+// Capacitor mode: getDownloadManager() is a shim over capacitor-plugin-downloadmanager, whose
+// fetchSpeedLog() feeds the download-speed telemetry. Plain wrapper functions so the
+// jest.resetAllMocks() in beforeEach doesn't wipe the module mock.
+const mockFetchSpeedLog = jest.fn();
+jest.mock('capacitor-plugin-downloadmanager', () => ({
+    DownloadManager: {
+        enqueue: () => Promise.resolve({ id: '' }),
+        query: () => Promise.resolve({ downloads: [] }),
+        remove: () => Promise.resolve({ removed: 0 }),
+        fetchSpeedLog: (...a: any[]) => mockFetchSpeedLog(...a),
+    }
+}));
+
 describe('TelemetryAutoSyncServiceImpl', () => {
     let telemetryAutoSyncService: TelemetryAutoSyncServiceImpl;
     const mockTelemetryService = {} as Partial<TelemetryService>;
@@ -76,14 +89,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
 
         it('should be able to start telemetry sync', (done) => {
             // arrange
-            window['downloadManager'] = {
-                fetchSpeedLog: jest.fn().mockImplementation(() => {
-                    return {};
-                }),
-                enqueue: jest.fn(),
-                query: jest.fn(),
-                remove: jest.fn()
-            };
+            mockFetchSpeedLog.mockResolvedValue({});
 
             window['device'] = {
                 uuid:'some_id',
@@ -114,14 +120,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
         describe('should generateDownloadSpeedTelemetry every 1 minute', () => {
             it('for start(30000) it should be invoked every 2 iteration', (done) => {
                 // arrange
-                window['downloadManager'] = {
-                    fetchSpeedLog: jest.fn().mockImplementation(() => {
-                        return {};
-                    }),
-                    enqueue: jest.fn(),
-                    query: jest.fn(),
-                    remove: jest.fn()
-                };
+                mockFetchSpeedLog.mockResolvedValue({});
 
                 mockTelemetryService.sync = jest.fn().mockImplementation(() => {
                     return of({
@@ -138,7 +137,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
                     console.error(e);
                     fail(e);
                 }, () => {
-                    expect(window['downloadManager'].fetchSpeedLog).toHaveBeenCalledTimes(2);
+                    expect(mockFetchSpeedLog).toHaveBeenCalledTimes(2);
                     done();
                 });
 
@@ -147,14 +146,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
 
             it('for start(10000) it should be invoked every 6 iteration', (done) => {
                 // arrange
-                window['downloadManager'] = {
-                    fetchSpeedLog: jest.fn().mockImplementation(() => {
-                        return {};
-                    }),
-                    enqueue: jest.fn(),
-                    query: jest.fn(),
-                    remove: jest.fn()
-                };
+                mockFetchSpeedLog.mockResolvedValue({});
 
                 mockTelemetryService.sync = jest.fn().mockImplementation(() => {
                     return of({
@@ -172,7 +164,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
                     console.error(e);
                     fail(e);
                 }, () => {
-                    expect(window['downloadManager'].fetchSpeedLog).toHaveBeenCalledTimes(3);
+                    expect(mockFetchSpeedLog).toHaveBeenCalledTimes(3);
                     done();
                 });
 
@@ -180,16 +172,38 @@ describe('TelemetryAutoSyncServiceImpl', () => {
             });
         });
 
+        it('should log, not throw, when the download speed log cannot be read', (done) => {
+            // arrange
+            mockFetchSpeedLog.mockRejectedValue(new Error('no plugin'));
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            mockTelemetryService.sync = jest.fn().mockImplementation(() => {
+                return of({
+                    syncedEventCount: 0,
+                    syncTime: Date.now(),
+                    syncedFileSize: 0
+                });
+            });
+
+            // act
+            telemetryAutoSyncService.start(30000).pipe(
+                take(2),
+            ).subscribe(() => {}, (e) => fail(e), () => {
+                jest.useRealTimers();
+                setTimeout(() => {
+                    // assert: the failure is caught and logged; sync keeps running
+                    expect(mockFetchSpeedLog).toHaveBeenCalledTimes(1);
+                    expect(consoleErrorSpy).toHaveBeenCalledWith('Download speed telemetry failed', undefined);
+                    expect(mockTelemetryService.sync).toHaveBeenCalledTimes(2);
+                    done();
+                }, 0);
+            });
+
+            advanceTimersByTime(61000);
+        });
+
         it('should attempt Course progress and Assessment sync if online user', (done) => {
             // arrange
-            window['downloadManager'] = {
-                fetchSpeedLog: jest.fn().mockImplementation(() => {
-                    return {};
-                }),
-                enqueue: jest.fn(),
-                query: jest.fn(),
-                remove: jest.fn()
-            };
+            mockFetchSpeedLog.mockResolvedValue({});
 
             mockTelemetryService.sync = jest.fn().mockImplementation(() => {
                 return of({
@@ -226,14 +240,7 @@ describe('TelemetryAutoSyncServiceImpl', () => {
 
         it('should be able to start telemetry sync', (done) => {
             // arrange
-            window['downloadManager'] = {
-                fetchSpeedLog: jest.fn().mockImplementation(() => {
-                    return {};
-                }),
-                enqueue: jest.fn(),
-                query: jest.fn(),
-                remove: jest.fn()
-            };
+            mockFetchSpeedLog.mockResolvedValue({});
 
             mockTelemetryService.sync = jest.fn().mockImplementation(() => {
                 return of({

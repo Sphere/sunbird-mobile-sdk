@@ -4,7 +4,7 @@ import * as SHA1 from 'crypto-js/sha1';
 let _platform: string | undefined;
 let _deviceId: string | undefined;
 let _osVersion: string | undefined;
-let _sdkPlatform: 'cordova' | 'web' | 'capacitor' = 'cordova';
+let _sdkPlatform: 'cordova' | 'web' | 'capacitor' = 'capacitor';
 let _initialized = false;
 
 export async function initPlatformUtil(sdkPlatform: 'cordova' | 'web' | 'capacitor'): Promise<void> {

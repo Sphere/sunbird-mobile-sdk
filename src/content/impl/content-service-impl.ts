@@ -1041,8 +1041,15 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
 
     private async copyFile(sourcePath: string, destinationPath: string, fileName: string): Promise<boolean> {
         if (getSdkPlatform() === 'capacitor') {
-            await this.fileService.copyFile(sourcePath, fileName, destinationPath, fileName);
-            return true;
+            // Same as the Cordova branch: a failed copy is logged, not thrown, because
+            // downloadTranscriptFile() does not wait for it.
+            try {
+                await this.fileService.copyFile(sourcePath, fileName, destinationPath, fileName);
+                return true;
+            } catch (err) {
+                console.error(err);
+                return false;
+            }
         }
         return new Promise<boolean>((resolve: (value: boolean | PromiseLike<boolean>) => void, reject) => {
             sbutility.copyFile(sourcePath, destinationPath, fileName,

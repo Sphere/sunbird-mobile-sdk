@@ -8,7 +8,6 @@ import { CancellationError } from '../../errors/cancellation-error';
 import { LowMemoryError } from '../../errors/low-memory-error';
 import { FileService } from '../../../util/file/def/file-service';
 
-declare const sbutility;
 jest.mock('../../../content/handlers/content-storage-handler');
 
 describe('DeviceMemoryCheck', () => {
@@ -34,12 +33,8 @@ describe('DeviceMemoryCheck', () => {
 
     it('should check memory before file transfer operation', (done) => {
         // arrange
-        spyOn(sbutility, 'getFreeUsableSpace').and.callFake((a, b, c) => {
-            setTimeout(() => {
-                b();
-                c();
-            }, 0);
-        });
+        // less free space than the 10 KB buffer the check requires
+        mockFileService.getFreeDiskSpace = jest.fn().mockResolvedValue(1024);
 
         const rootContentsInDb: ContentEntry.SchemaMap[] = [{
             identifier: 'IDENTIFIER',
@@ -67,10 +62,31 @@ describe('DeviceMemoryCheck', () => {
             duplicateContents: dupContents
         };
         // act
-        deviceMemoryCheck.execute(request).subscribe(null, (e) => {
+        deviceMemoryCheck.execute(request).subscribe(() => {
+            done.fail('expected a LowMemoryError');
+        }, (e) => {
+            // assert
+            expect(mockFileService.getFreeDiskSpace).toHaveBeenCalled();
             expect(e instanceof LowMemoryError).toBeTruthy();
             done();
         });
-        // assert
+    });
+
+    it('should pass the context on when enough free space is available', (done) => {
+        // arrange
+        mockFileService.getFreeDiskSpace = jest.fn().mockResolvedValue(1024 * 1024 * 1024);
+        const request: TransferContentContext = {
+            contentIds: ['SAMPLE_ID'],
+            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
+            sourceFolder: 'SAMPLE_SOURCE_FOLDER/',
+            hasTransferCancelled: false
+        };
+        // act
+        deviceMemoryCheck.execute(request).subscribe((context) => {
+            // assert
+            expect(mockFileService.getFreeDiskSpace).toHaveBeenCalled();
+            expect(context).toBe(request);
+            done();
+        }, (e) => done.fail(e));
     });
 });

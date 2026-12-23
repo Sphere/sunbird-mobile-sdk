@@ -9,7 +9,6 @@ import { ArrayUtil } from '../../util/array-util';
 import { ContentData, FileName, MimeType, State, Visibility } from '..';
 
 jest.mock('../util/content-util');
-declare const sbutility;
 
 describe('DeleteContentHandler', () => {
     let deleteContentHandler: DeleteContentHandler;
@@ -28,7 +27,10 @@ describe('DeleteContentHandler', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
-        //  (ContentUtil as jest.Mock<ContentUtil>).
+        // ContentUtil is auto-mocked; the Capacitor branch turns the base path into a file:// URI,
+        // so getBasePath must return the real (unchanged) path.
+        jest.spyOn(ContentUtil, 'getBasePath').mockImplementation((p: string) => p);
+        mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true});
     });
 
     it('should be able to create an instance of deleteContentHandler', () => {
@@ -38,11 +40,7 @@ describe('DeleteContentHandler', () => {
     describe('deleteAllChildren', () => {
         it('should be deleted all children', async (done) => {
             // arrange
-            sbutility.getMetaData = jest.fn((_, cb) => cb({
-                'IDENTIFIER': {
-                    size: 0
-                }
-            }));
+            mockFileService.getMetaData = jest.fn().mockResolvedValue({size: 0, modificationTime: new Date()});
             const request: ContentEntry.SchemaMap = {
                 identifier: 'IDENTIFIER',
                 server_data: 'SERVER_DATA',
@@ -80,11 +78,11 @@ describe('DeleteContentHandler', () => {
                 return 'value';
             });
             mockSharedPreferences.putString = jest.fn(() => of(undefined));
-            sbutility.rm = jest.fn((_, __, cb, err) => cb({}));
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true});
             // act
             await deleteContentHandler.deleteAllChildren(request, isChildContent).then(() => {
                 // assert
-                expect(sbutility.getMetaData).toHaveBeenCalled();
+                expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://http://sample-path');
                 expect(mockDbService.beginTransaction).toHaveBeenCalled();
                 expect(mockDbService.update).toHaveBeenCalled();
                 expect(mockDbService.endTransaction).toHaveBeenCalled();
@@ -96,11 +94,7 @@ describe('DeleteContentHandler', () => {
 
         it('should be deleted all children for contentRootPath is undefined', async (done) => {
             // arrange
-            sbutility.getMetaData = jest.fn((_, cb) => cb({
-                'IDENTIFIER': {
-                    size: 0
-                }
-            }));
+            mockFileService.getMetaData = jest.fn().mockResolvedValue({size: 0, modificationTime: new Date()});
             const request: ContentEntry.SchemaMap = {
                 identifier: 'IDENTIFIER',
                 server_data: 'SERVER_DATA',
@@ -139,12 +133,12 @@ describe('DeleteContentHandler', () => {
             });
             // deleteOrUpdateContent() fires rm() without awaiting it, so a failing rm surfaces as an
             // unhandled rejection (fatal under Node >= 15). This test targets contentRootPath === undefined,
-            // so rm succeeds here.
-            sbutility.rm = jest.fn((_, __, cb, err) => cb({}));
+            // so the recursive delete succeeds here.
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true});
             // act
             await deleteContentHandler.deleteAllChildren(request, isChildContent).then(() => {
                 // assert
-                expect(sbutility.getMetaData).toHaveBeenCalled();
+                expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://http://sample-path');
                 expect(mockDbService.beginTransaction).toHaveBeenCalled();
                 expect(mockDbService.update).toHaveBeenCalled();
                 expect(mockDbService.endTransaction).toHaveBeenCalled();
@@ -155,11 +149,7 @@ describe('DeleteContentHandler', () => {
 
         it('should be deleted all children for catch part', async (done) => {
             // arrange
-            sbutility.getMetaData = jest.fn((_, cb) => cb({
-                'IDENTIFIER': {
-                    size: 0
-                }
-            }));
+            mockFileService.getMetaData = jest.fn().mockResolvedValue({size: 0, modificationTime: new Date()});
             const request: ContentEntry.SchemaMap = {
                 identifier: 'IDENTIFIER',
                 server_data: 'SERVER_DATA',
@@ -190,7 +180,7 @@ describe('DeleteContentHandler', () => {
             // act
             await deleteContentHandler.deleteAllChildren(request, isChildContent).then(() => {
                 // assert
-                expect(sbutility.getMetaData).toHaveBeenCalled();
+                expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://http://sample-path');
                 expect(mockDbService.beginTransaction).toHaveBeenCalled();
                 expect(mockDbService.update).toHaveBeenCalled();
                 expect(mockDbService.endTransaction).toHaveBeenCalled();
@@ -201,11 +191,7 @@ describe('DeleteContentHandler', () => {
 
         it('should be deleted all children for catch part', async (done) => {
             // arrange
-            sbutility.getMetaData = jest.fn((_, cb) => cb({
-                'IDENTIFIER': {
-                    size: 0
-                }
-            }));
+            mockFileService.getMetaData = jest.fn().mockResolvedValue({size: 0, modificationTime: new Date()});
             const request: ContentEntry.SchemaMap = {
                 identifier: 'IDENTIFIER',
                 server_data: 'SERVER_DATA',
@@ -236,7 +222,7 @@ describe('DeleteContentHandler', () => {
             // act
             await deleteContentHandler.deleteAllChildren(request, isChildContent).then(() => {
                 // assert
-                expect(sbutility.getMetaData).toHaveBeenCalled();
+                expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://http://sample-path');
                 expect(mockDbService.beginTransaction).toHaveBeenCalled();
                 expect(mockDbService.update).toHaveBeenCalled();
                 expect(mockDbService.endTransaction).toHaveBeenCalled();
@@ -247,9 +233,9 @@ describe('DeleteContentHandler', () => {
 
         it('should return void for getMetaData error part', async (done) => {
             // arrange
-            sbutility.getMetaData = jest.fn((_, cb, err) => err({
+            mockFileService.getMetaData = jest.fn().mockRejectedValue({
                 error: 'error'
-            }));
+            });
             const request: ContentEntry.SchemaMap = {
                 identifier: 'IDENTIFIER',
                 server_data: 'SERVER_DATA',
@@ -415,13 +401,13 @@ describe('DeleteContentHandler', () => {
             };
             const isChildItems = false;
             const isChildContent = false;
-            sbutility.rm = jest.fn((_, __, cb, err) => cb({}));
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true});
             mockDbService.update = jest.fn(() => of(1));
             // act
             deleteContentHandler.deleteOrUpdateContent(request, isChildItems, isChildContent).then(() => {
                 // assert
                 expect(request.visibility).toBe('');
-                expect(sbutility.rm).toHaveBeenCalled();
+                expect(mockFileService.removeRecursively).toHaveBeenCalledWith('file://http://sample-path');
                 expect(mockDbService.update).toHaveBeenCalled();
                 done();
             });

@@ -6,8 +6,6 @@ import { ContentEntry } from '../../db/schema';
 import { of } from 'rxjs';
 import { ContentKeys } from '../../../preference-keys';
 
-declare const sbutility;
-
 describe('UpdateSizeOnDevice', () => {
     let updateSizeOnDevice: UpdateSizeOnDevice;
     const mockDbService: Partial<DbService> = {};
@@ -51,7 +49,7 @@ describe('UpdateSizeOnDevice', () => {
         mockDbService.beginTransaction = jest.fn();
         mockDbService.update = jest.fn(() => of(1));
         mockDbService.endTransaction = jest.fn();
-        sbutility.getMetaData = jest.fn((_, cb, err) => cb({}));
+        mockFileService.getMetaData = jest.fn().mockResolvedValue({size: 10, modificationTime: new Date()});
         // act
         updateSizeOnDevice.execute().then(() => {
             // assert
@@ -60,7 +58,12 @@ describe('UpdateSizeOnDevice', () => {
            expect(mockDbService.beginTransaction).toHaveBeenCalled();
            expect(mockDbService.update).toHaveBeenCalled();
            expect(mockDbService.endTransaction).toHaveBeenCalled();
-           expect(sbutility.getMetaData).toHaveBeenCalled();
+           expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://sample-path');
+           // collection size on disk (10) + size of its child rows found in the DB (16)
+           expect(mockDbService.update).toHaveBeenCalledWith(expect.objectContaining({
+               selectionArgs: ['IDENTIFIER'],
+               modelJson: expect.objectContaining({size_on_device: 26})
+           }));
            done();
         });
     });
@@ -82,14 +85,16 @@ describe('UpdateSizeOnDevice', () => {
         }];
         (mockDbService.execute as jest.Mock).mockReturnValue(of(rootContentsInDb));
         mockSharedPreferences.putBoolean = jest.fn(() => of(true));
-        sbutility.getMetaData = jest.fn((_, cb, err) => err({error: 'sample-error'}));
+        mockFileService.getMetaData = jest.fn().mockRejectedValue({error: 'sample-error'});
         // act
         updateSizeOnDevice.execute().then(() => {
-            // assert
-           expect(mockDbService.execute).toHaveBeenCalled();
-           expect(mockSharedPreferences.putBoolean).toHaveBeenCalledWith(ContentKeys.KEY_IS_UPDATE_SIZE_ON_DEVICE_SUCCESSFUL, false);
-           done();
+            done.fail('expected the metadata error to reject execute()');
         }, e => {
+            // assert
+            expect(e).toEqual({error: 'sample-error'});
+            expect(mockFileService.getMetaData).toHaveBeenCalledWith('file://sample-path');
+            expect(mockDbService.execute).toHaveBeenCalled();
+            expect(mockSharedPreferences.putBoolean).toHaveBeenCalledWith(ContentKeys.KEY_IS_UPDATE_SIZE_ON_DEVICE_SUCCESSFUL, false);
             done();
         });
     });

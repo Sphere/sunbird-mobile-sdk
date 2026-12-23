@@ -2,18 +2,69 @@ import {CopyContentFromSourceToDestination} from './copy-content-from-source-to-
 import { EventsBusService, ExistingContentAction } from '../../..';
 import { TransferContentContext, MoveContentResponse, MoveContentStatus } from '../transfer-content-handler';
 import { ContentEntry } from '../../../content/db/schema';
-import { SunbirdError } from '../../../sunbird-error';
 import { CancellationError } from '../../errors/cancellation-error';
-import { Observable } from 'rxjs';
 import { of } from 'rxjs';
 import { FileService } from '../../../util/file/def/file-service';
 
-declare const sbutility;
+const mockFilesystemRename = jest.fn();
+jest.mock('@capacitor/filesystem', () => ({
+    Filesystem: {
+        rename: (...a: any[]) => mockFilesystemRename(...a),
+    },
+}));
 
 describe('CopyContentFromSourceToDestination', () => {
     let copyContentFromSourceToDestination: CopyContentFromSourceToDestination;
     const mockEventBusService: Partial<EventsBusService> = {};
     const mockFileService: Partial<FileService> = {};
+
+    const SOURCE_PATH = '/storage/emulated/0/source/content/IDENTIFIER';
+    const DESTINATION_FOLDER = '/storage/emulated/0/destination/content/';
+
+    const contentInSource = (path?: string): ContentEntry.SchemaMap[] => [{
+        identifier: 'IDENTIFIER',
+        server_data: 'SERVER_DATA',
+        local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
+        mime_type: '',
+        manifest_version: 'MAINFEST_VERSION',
+        content_type: 'textbook',
+        content_state: 2,
+        path,
+        primary_category: 'textbook'
+    }];
+
+    const buildRequest = (status: MoveContentStatus | undefined, existingContentAction?: ExistingContentAction,
+                          identifier = 'IDENTIFIER'): TransferContentContext => ({
+        contentIds: ['SAMPLE_ID'],
+        destinationFolder: DESTINATION_FOLDER,
+        contentsInSource: contentInSource(SOURCE_PATH),
+        hasTransferCancelled: false,
+        existingContentAction,
+        duplicateContents: [{identifier, status} as MoveContentResponse]
+    });
+
+    // rename of <dest>/IDENTIFIER to <dest>/IDENTIFIER_temp, copy of the source into <dest>/IDENTIFIER,
+    // then removal of the _temp copy and of the source folder
+    const expectSourceCopiedOverDestination = () => {
+        expect(mockFilesystemRename).toHaveBeenCalledWith({
+            from: `file://${DESTINATION_FOLDER}IDENTIFIER`,
+            to: `file://${DESTINATION_FOLDER}IDENTIFIER_temp`
+        });
+        expect(mockFileService.copyDir).toHaveBeenCalledWith(
+            'file:///storage/emulated/0/source/content', 'IDENTIFIER',
+            'file:///storage/emulated/0/destination/content', 'IDENTIFIER'
+        );
+        expect((mockFileService.removeRecursively as jest.Mock).mock.calls.map((c) => c[0])).toEqual([
+            `file://${DESTINATION_FOLDER}IDENTIFIER_temp`,
+            `file://${SOURCE_PATH}`
+        ]);
+    };
+
+    const expectNothingMoved = () => {
+        expect(mockFilesystemRename).not.toHaveBeenCalled();
+        expect(mockFileService.copyDir).not.toHaveBeenCalled();
+        expect(mockFileService.removeRecursively).not.toHaveBeenCalled();
+    };
 
     beforeAll(() => {
         copyContentFromSourceToDestination = new CopyContentFromSourceToDestination(
@@ -24,6 +75,11 @@ describe('CopyContentFromSourceToDestination', () => {
 
     beforeEach(() => {
         jest.clearAllMocks();
+        mockFilesystemRename.mockReset();
+        mockFilesystemRename.mockResolvedValue(undefined);
+        mockFileService.copyDir = jest.fn().mockResolvedValue({});
+        mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true});
+        mockEventBusService.emit = jest.fn();
     });
 
     it('should be create a instance of CopyContentFromSourceToDestination', () => {
@@ -32,321 +88,122 @@ describe('CopyContentFromSourceToDestination', () => {
 
     it('should handle storage transfer', (done) => {
         // arrange
-        spyOn(sbutility, 'rm').and.callFake((a, b, c, d) => {
-            setTimeout(() => {
-                c(),
-                d();
-            }, 0);
-        });
-      //  spyOn(CancellationError, 'prototype').and.returnValue('CANCELLED');
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            primary_category: 'textbook'
-        }];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: true,
-        };
-        copyContentFromSourceToDestination.execute(request).subscribe(null, (e) => {
-            // assert
-            expect(e instanceof CancellationError).toBeTruthy();
-           done();
-        });
-    });
-
-    it('should handle storage transfer', (done) => {
-        // arrange
-        spyOn(sbutility, 'copyDirectory').and.callFake((a, b, c, d) => {
-            setTimeout(() => {
-               c();
-               d();
-            }, 0);
-        });
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'SAMPLE_IDENTIFIER',
-                status: MoveContentStatus.HIGHER_VERSION_IN_DESTINATION
-            }
-        ];
         const request: TransferContentContext = {
             contentIds: ['SAMPLE_ID'],
             destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_HIGER_VERSION,
-            duplicateContents: dupContents
+            contentsInSource: contentInSource(),
+            hasTransferCancelled: true,
         };
-        mockEventBusService.emit = jest.fn().mockImplementation(() => of({}));
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
+            done.fail('expected a CancellationError');
+        }, (e) => {
+            // assert: the temp folder in the destination is cleaned up before cancelling
+            expect(mockFileService.removeRecursively).toHaveBeenCalledWith('file://SAMPLE_DESTINATION_FOLDER/temp/');
+            expect(e instanceof CancellationError).toBeTruthy();
             done();
         });
     });
 
+    it('should handle storage transfer', (done) => {
+        // arrange: content is not in the destination, so it is copied into <dest>/temp/
+        const request = buildRequest(MoveContentStatus.HIGHER_VERSION_IN_DESTINATION,
+            ExistingContentAction.KEEP_HIGER_VERSION, 'SAMPLE_IDENTIFIER');
+        mockEventBusService.emit = jest.fn().mockImplementation(() => of({}));
+        copyContentFromSourceToDestination.execute(request).subscribe(() => {
+            // assert
+            expect(mockFileService.copyDir).toHaveBeenCalledWith(
+                'file:///storage/emulated/0/source/content', 'IDENTIFIER',
+                'file:///storage/emulated/0/destination/content/temp', 'IDENTIFIER'
+            );
+            expect(mockFileService.removeRecursively).not.toHaveBeenCalled();
+            expect(mockEventBusService.emit).toHaveBeenCalled();
+            done();
+        });
+    });
+
+    it('should still report progress when copying into the temp folder fails', (done) => {
+        // arrange
+        const request = buildRequest(MoveContentStatus.HIGHER_VERSION_IN_DESTINATION,
+            ExistingContentAction.KEEP_HIGER_VERSION, 'SAMPLE_IDENTIFIER');
+        mockFileService.copyDir = jest.fn().mockRejectedValue({code: 'COPY_FAILED'});
+        copyContentFromSourceToDestination.execute(request).subscribe((context) => {
+            // assert
+            expect(mockFileService.copyDir).toHaveBeenCalled();
+            expect(mockEventBusService.emit).toHaveBeenCalled();
+            expect(context).toBe(request);
+            done();
+        }, (e) => done.fail(e));
+    });
+
     it('should return StorageTransferProgress', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: MoveContentStatus.HIGHER_VERSION_IN_DESTINATION
-            }
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: undefined,
-            duplicateContents: dupContents
-        };
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(MoveContentStatus.HIGHER_VERSION_IN_DESTINATION, undefined);
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectNothingMoved();
             done();
         });
     });
 
     it('should return void if status is SAME_VERSION_IN_BOT', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: MoveContentStatus.SAME_VERSION_IN_BOTH
-            }
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_HIGER_VERSION,
-            duplicateContents: dupContents
-        };
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(MoveContentStatus.SAME_VERSION_IN_BOTH, ExistingContentAction.KEEP_HIGER_VERSION);
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectNothingMoved();
             done();
         });
     });
 
     it('should invoked for case ExistingContentAction.KEEP_HIGER_VERSION and status HIGHER_VERSION_IN_DESTINATION', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: MoveContentStatus.HIGHER_VERSION_IN_DESTINATION
-            }
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_HIGER_VERSION,
-            duplicateContents: dupContents
-        };
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(MoveContentStatus.HIGHER_VERSION_IN_DESTINATION, ExistingContentAction.KEEP_HIGER_VERSION);
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectNothingMoved();
             done();
         });
     });
 
     it('should invoked for case ExistingContentAction.KEEP_HIGER_VERSION and status is not matched', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: MoveContentStatus.LOWER_VERSION_IN_DESTINATION
-            }
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_HIGER_VERSION,
-            duplicateContents: dupContents
-        };
-        sbutility.renameDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.copyDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.rm = jest.fn((_, __, cb, err) => cb());
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(MoveContentStatus.LOWER_VERSION_IN_DESTINATION, ExistingContentAction.KEEP_HIGER_VERSION);
         // act
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectSourceCopiedOverDestination();
             done();
         });
     });
 
     it('should invoked for case ExistingContentAction.KEEP_LOWER_VERSION and status LOWER_VERSION_IN_DESTINATION', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: MoveContentStatus.LOWER_VERSION_IN_DESTINATION
-            }
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_LOWER_VERSION,
-            duplicateContents: dupContents
-        };
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(MoveContentStatus.LOWER_VERSION_IN_DESTINATION, ExistingContentAction.KEEP_LOWER_VERSION);
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectNothingMoved();
             done();
         });
     });
 
     it('should invoked for case ExistingContentAction.KEEP_LOWER_VERSION and status is not matched', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: undefined
-            } as any
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_LOWER_VERSION,
-            duplicateContents: dupContents
-        };
-        sbutility.renameDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.copyDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.rm = jest.fn((_, __, cb, err) => cb());
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(undefined, ExistingContentAction.KEEP_LOWER_VERSION);
         // act
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectSourceCopiedOverDestination();
             done();
         });
     });
 
     it('should invoked for case ExistingContentAction.KEEP_SOURCE', (done) => {
         // arrange
-        const rootContentsInDb: ContentEntry.SchemaMap[] = [{
-            identifier: 'IDENTIFIER',
-            server_data: 'SERVER_DATA',
-            local_data: '{"childNodes": [{"DOWNLOAD": 1}, "do_234", "do_345"], "artifactUrl": "http:///do_123"}',
-            mime_type: '',
-            manifest_version: 'MAINFEST_VERSION',
-            content_type: 'textbook',
-            content_state: 2,
-            path: 'SAMPLE_PATH',
-            primary_category: 'textbook'
-        }];
-        const dupContents: MoveContentResponse[] = [
-            {
-                identifier: 'IDENTIFIER',
-                status: undefined
-            } as any
-        ];
-        const request: TransferContentContext = {
-            contentIds: ['SAMPLE_ID'],
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
-            contentsInSource: rootContentsInDb,
-            hasTransferCancelled: false,
-            existingContentAction: ExistingContentAction.KEEP_SOURCE,
-            duplicateContents: dupContents
-        };
-        sbutility.renameDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.copyDirectory = jest.fn((_, __, cb, err) => cb());
-        sbutility.rm = jest.fn((_, __, cb, err) => cb());
-        mockEventBusService.emit = jest.fn();
+        const request = buildRequest(undefined, ExistingContentAction.KEEP_SOURCE);
         // act
         copyContentFromSourceToDestination.execute(request).subscribe(() => {
             expect(mockEventBusService.emit).toHaveBeenCalled();
+            expectSourceCopiedOverDestination();
             done();
         });
     });

@@ -1,6 +1,6 @@
 # Phase 8: remove Cordova from the SDK
 
-> **Status:** not started, waiting for 3 blockers (section 3) · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 17 Dec 2026
+> **Status:** in progress (started 23 Dec): all 3 blockers cleared; next is removal step 2 (section 5) · **Planned:** 25 to 31 Dec 2026 · **Last checked against the code:** 23 Dec 2026
 > **Branch:** `feature/capacitor8-cordova-removal` · **Older notes and reasoning:** [phase-8-history.md](phase-8-history.md) (sections 8 and 9 cited by other documents are there)
 
 ## 1. In short
@@ -27,19 +27,19 @@ app.module.ts: SunbirdSdk.init({ platform: 'capacitor' })
 |---|---|---|
 | `sb-cordova-plugin-customtabs`, `jjdltc-cordova-plugin-zip`, `cordova-plugin-inappbrowser` | `@capgo/inappbrowser`, `@capacitor/browser`, `@capgo/capacitor-zip` | Peers removed 9 Dec. Unused SDK classes and branches remain |
 | `cordova-plugin-android-downloadmanager` | `capacitor-plugin-downloadmanager` | Peer removed 9 Dec. Still a dev dependency, and **its typing file is still needed** (gap A) |
-| `sb-cordova-plugin-sync`, `sb-cordova-plugin-db` | `capacitor-plugin-sync`, `@capacitor-community/sqlite` | Replaced in code 16 Dec, **not committed** (blocker 1) |
+| `sb-cordova-plugin-sync`, `sb-cordova-plugin-db` | `capacitor-plugin-sync`, `@capacitor-community/sqlite` | Replaced 16 Dec, committed 18 Dec |
 | `sb-cordova-plugin-utility` | `@capacitor/filesystem`, `@capacitor/device`, `@capacitor/app` | Unused in Capacitor mode. Still a peer, still installed in the app |
 | `cordova-plugin-awesome-shared-preferences` | `@capacitor/preferences` | Unused in Capacitor mode. Still a peer, still installed in the app |
 
-Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 (the old sync plugin needed advanced-http) are fixed by the new sync plugin, not committed yet.
+Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 (the old sync plugin needed advanced-http) are fixed by the new sync plugin (committed 18 Dec).
 
 ## 3. Blockers: clear these before deleting anything
 
 | # | Blocker | Why it matters | Done when |
 |---|---|---|---|
-| 1 | New sync plugin is not committed | SDK and app `package.json` point to its GitHub branch, which still holds the old Cordova plugin. A fresh install gets the wrong code | [ ] Plugin pushed first, then SDK, then app |
-| 2 | Offline sync not fully tested on real phones | The main replacement must be proven before the old code goes | [ ] T2-40 to T2-48 pass (app `week-2-test-cases.md`) |
-| 3 | SDK tests mostly run in Cordova mode | All 1,179 pass today, but 28 fail when only the default mode is switched to Capacitor. They do not protect the path users run | [ ] Tests pass in Capacitor mode while the Cordova code is still there |
+| 1 | New sync plugin is not committed | SDK and app `package.json` point to its GitHub branch, which still holds the old Cordova plugin. A fresh install gets the wrong code | [x] Done: plugin, SDK and app committed and pushed on `feature/aastrika-capacitor-plugin-sync` (18 Dec) |
+| 2 | Offline sync not fully tested on real phones | The main replacement must be proven before the old code goes | [x] T2-40 to T2-48 pass on the Android emulator (16 to 18 Dec); data safety check (update from the store version, logged in) passed 23 Dec. Real-phone repeat in the week 4 regression |
+| 3 | SDK tests mostly run in Cordova mode | All 1,179 pass today, but 28 fail when only the default mode is switched to Capacitor. They do not protect the path users run | [x] Done 23 Dec (not committed): default switched to `capacitor` (gap E, first part); the 28 tests in 11 spec files now test the Capacitor path (4 tests added, the Cordova-only UTM tests turned into Capacitor ones). Full run: 1,183 pass, 2 skipped. Two Capacitor-path bugs found and fixed: a failed transcript copy (`content-service-impl.ts` `copyFile`) and a failed download speed-log read (`telemetry-auto-sync-service-impl.ts`) were unhandled promise rejections; both now log, as the Cordova code did. A third, older one is recorded in the app as PE-54 |
 
 ## 4. Gaps and edge cases
 
@@ -47,12 +47,12 @@ Earlier gaps G1 to G7: G2 to G6 are fixed and committed. G1 (sync queue) and G7 
 
 | # | Gap | Fix |
 |---|---|---|
-| A | Deleting every `plugins/*.d.ts` breaks the build. Download, course, certificate, content and telemetry code use types from `cordova-plugin-android-downloadmanager.d.ts` | **Done 22 Dec (not committed):** types moved to `src/util/download/def/download-manager-api.ts` and imported by the 5 callers. Trial without the download manager and file typings: only the Cordova `download-service-impl.ts` (deleted in step 3) fails |
-| B | `clean-up-exported-file.ts:37` (`Metadata`) and `file-service-impl.ts:31` (`FileSystem`) use types from `cordova-plugin-file.d.ts` | **Done 22 Dec (not committed):** `Metadata` imported from `src/util/file`; unused `fileSystem` field deleted |
-| C | `certificate-service-impl.ts:140,148` uses `DownloadStatus` with no import. It compiles because of the typing file but would crash at runtime. The app never calls this method (`downloadLegacyeCertificate`) | **Done 22 Dec (not committed):** `DownloadStatus` imported from `util/download` |
+| A | Deleting every `plugins/*.d.ts` breaks the build. Download, course, certificate, content and telemetry code use types from `cordova-plugin-android-downloadmanager.d.ts` | **Done 22 Dec, committed 23 Dec (`b3bdb634`):** types moved to `src/util/download/def/download-manager-api.ts` and imported by the 5 callers. Trial without the download manager and file typings: only the Cordova `download-service-impl.ts` (deleted in step 3) fails |
+| B | `clean-up-exported-file.ts:37` (`Metadata`) and `file-service-impl.ts:31` (`FileSystem`) use types from `cordova-plugin-file.d.ts` | **Done 22 Dec, committed 23 Dec (`b3bdb634`):** `Metadata` imported from `src/util/file`; unused `fileSystem` field deleted |
+| C | `certificate-service-impl.ts:140,148` uses `DownloadStatus` with no import. It compiles because of the typing file but would crash at runtime. The app never calls this method (`downloadLegacyeCertificate`) | **Done 22 Dec, committed 23 Dec (`b3bdb634`):** `DownloadStatus` imported from `util/download` |
 | D | `platform: 'web'` also uses the Cordova classes (database, device, app info, zip, download, network) | Remove `web` too; the app does not use it |
 | E | Before the SDK starts, the mode defaults to `cordova` and the platform to `android`, even on iPhone | Default to `capacitor`; remove the `window.device` fallbacks in `platform-util.ts` |
-| F | The SDK expects `client-services` 7.0.6; the app has 7.0.4 | **Done 22 Dec (not committed):** SDK pinned to 7.0.4. It is a webpack external, so the app's 7.0.4 was already the one used at run time; 7.0.4 and 7.0.6 have the same code (7.0.6 only bumps `telemetry-sdk` and `jsonld`), so moving the app up would add dependencies for nothing |
+| F | The SDK expects `client-services` 7.0.6; the app has 7.0.4 | **Done 22 Dec, committed 23 Dec (`b3bdb634`):** SDK pinned to 7.0.4. It is a webpack external, so the app's 7.0.4 was already the one used at run time; 7.0.4 and 7.0.6 have the same code (7.0.6 only bumps `telemetry-sdk` and `jsonld`), so moving the app up would add dependencies for nothing |
 
 **To know about**
 

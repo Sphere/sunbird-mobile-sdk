@@ -177,34 +177,34 @@ describe('TelemetryServiceImpl', () => {
   });
 
   describe('preInit()', () => {
-    it('should fetch all utm parameters and clear utm parameters', (done) => {
+    // Capacitor mode has no install-referrer (UTM) source yet: getInitialUtmParameters() resolves to []
+    // instead of calling the Cordova sbutility.getUtmInfo, so campaign parameters are never overwritten.
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    it('should not fetch utm parameters from the Cordova plugin and leave campaign parameters empty', (done) => {
       sbutility.getUtmInfo = jest.fn((a, b) => a({ val: [{ utmSource: 'google-play' }] }));
-      telemetryService.preInit().subscribe(() => {
-        expect(sbutility.getUtmInfo).toHaveBeenCalled();
+      telemetryService.updateCampaignParameters([]);
+      telemetryService.preInit().subscribe(async (result) => {
+        await flush();
+        expect(result).toBeUndefined();
+        expect(sbutility.getUtmInfo).not.toHaveBeenCalled();
+        expect(telemetryService['campaignParameters']).toEqual([]);
         done();
       });
     });
 
-    it('should fetch all utm parameters and can not clear utm parameters', (done) => {
-      sbutility.getUtmInfo = jest.fn((a, b) => a({ val: [{ utmSource: 'google-play' }] }));
-      telemetryService.preInit().subscribe(() => {
-        expect(sbutility.getUtmInfo).toHaveBeenCalled();
+    it('should keep already set campaign parameters when no utm parameters are found', (done) => {
+      const existing = [{ id: 'google-play', type: 'Source' }];
+      telemetryService.updateCampaignParameters(existing);
+      telemetryService.preInit().subscribe(async () => {
+        await flush();
+        expect(telemetryService['campaignParameters']).toBe(existing);
         done();
       });
     });
 
-    it('should not fetch all utm parameters if parameter is undefined', (done) => {
-      sbutility.getUtmInfo = jest.fn((a, b) => a({ val: undefined }));
-      telemetryService.preInit().subscribe(() => {
-        expect(sbutility.getUtmInfo).toHaveBeenCalled();
-        done();
-      });
-    });
-
-    it('will be getUtmInfo error par', (done) => {
-      // NOTE: source bug - preInit() calls getInitialUtmParameters().then(...) without a .catch(),
-      // so a getUtmInfo error surfaces as an unhandled promise rejection (fatal on Node >= 15).
-      // For this test only, capture it on the real worker process (jasmine.process; the sandbox
+    it('should not raise an unhandled rejection while reading utm parameters', (done) => {
+      // capture unhandled rejections on the real worker process (jasmine.process; the sandbox
       // `process` is a copy) in place of jasmine's listener, assert on it, then restore.
       const realProcess: NodeJS.Process = (jasmine as any).process;
       const onUnhandled = jest.fn();
@@ -216,12 +216,11 @@ describe('TelemetryServiceImpl', () => {
         previousListeners.forEach((l) => realProcess.on('unhandledRejection', l as any));
       };
       sbutility.getUtmInfo = jest.fn((a, b) => b({ error: 'errpr-part' }));
-      sbutility.clearUtmInfo = jest.fn((a, b) => a());
       telemetryService.preInit().subscribe(() => {
-        expect(sbutility.getUtmInfo).toHaveBeenCalled();
         setTimeout(() => {
           restoreListeners();
-          expect(onUnhandled).toHaveBeenCalledWith({ error: 'errpr-part' }, expect.anything());
+          expect(sbutility.getUtmInfo).not.toHaveBeenCalled();
+          expect(onUnhandled).not.toHaveBeenCalled();
           done();
         }, 0);
       });

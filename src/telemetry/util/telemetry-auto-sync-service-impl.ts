@@ -97,7 +97,10 @@ export class TelemetryAutoSyncServiceImpl implements TelemetryAutoSyncService {
 
                 if (timeCovered % TelemetryAutoSyncServiceImpl.DOWNLOAD_SPEED_TELEMETRY_SYNC_INTERVAL === 0) {
                     if(getPlatform() !== "ios") {
-                        TelemetryAutoSyncServiceImpl.generateDownloadSpeedTelemetry(intervalTime);
+                        // Runs in the background; a failed speed-log read must not become an
+                        // unhandled rejection on every interval.
+                        TelemetryAutoSyncServiceImpl.generateDownloadSpeedTelemetry(intervalTime)
+                            .catch((err) => console.error('Download speed telemetry failed', err));
                     }
                 }
             }),

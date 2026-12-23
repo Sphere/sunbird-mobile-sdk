@@ -362,7 +362,7 @@ describe('ArchiveServiceImpl', () => {
 
         it('should initiate with a temporary working directory in cache', (done) => {
             // arrange
-            sbutility.copyFile = jest.fn().mockImplementation((_, __, ___, cb, err) => { cb(); err(); });
+            mockFileService.copyFile = jest.fn().mockResolvedValue({});
             mockFileService.createDir = jest.fn().mockImplementation(() => Promise.resolve(undefined));
             mockZipService.unzip = jest.fn().mockImplementation((_, __, cb) => { cb(); });
             mockFileService.readAsText = jest.fn().mockImplementation(() => Promise.resolve(JSON.stringify({
@@ -400,7 +400,7 @@ describe('ArchiveServiceImpl', () => {
                 objects: [{
                     type: ArchiveObjectType.TELEMETRY
                 }],
-                filePath: 'some_base_path'
+                filePath: 'file:///some_base_path/some_archive.zip'
             }).pipe(
                 take(3)
             ).subscribe(() => {}, (e) => {
@@ -412,6 +412,14 @@ describe('ArchiveServiceImpl', () => {
                     `${MOCK_CACHE_ROOT}SECRET`,
                     false
                 );
+                // the archive is copied into the working directory before it is unzipped there
+                expect(mockFileService.copyFile).toHaveBeenCalledWith(
+                    'file:///some_base_path', 'some_archive.zip', `${MOCK_CACHE_ROOT}SECRET/`, 'some_archive.zip'
+                );
+                expect(mockZipService.unzip).toHaveBeenCalledWith(
+                    `${MOCK_CACHE_ROOT}SECRET/some_archive.zip`, { target: `${MOCK_CACHE_ROOT}SECRET/` },
+                    expect.any(Function), expect.any(Function)
+                );
 
                 done();
             });
@@ -419,7 +427,7 @@ describe('ArchiveServiceImpl', () => {
 
         it('should return progress sequentially till completion', (done) => {
             // arrange
-            sbutility.copyFile = jest.fn().mockImplementation((_, __, ___, cb) => { cb(); });
+            mockFileService.copyFile = jest.fn().mockResolvedValue({});
             mockFileService.createDir = jest.fn().mockImplementation(() => Promise.resolve(undefined));
             mockZipService.unzip = jest.fn().mockImplementation((_, __, cb) => { cb(); });
             mockFileService.readAsText = jest.fn().mockImplementation(() => Promise.resolve(JSON.stringify({
@@ -480,7 +488,7 @@ describe('ArchiveServiceImpl', () => {
                 objects: [{
                     type: ArchiveObjectType.TELEMETRY
                 }],
-                filePath: 'some_base_path'
+                filePath: 'file:///some_base_path/some_archive.zip'
             }).pipe(
                 reduce((acc: ArchiveImportProgress[], v) => { acc.push(v); return acc; }, [])
             ).subscribe((values) => {
@@ -491,9 +499,32 @@ describe('ArchiveServiceImpl', () => {
                 // filter. Only EXTRACTING -> VALIDATING (manifest) -> VALIDATING (telemetries) remain.
                 expect(values.map((v) => v.task)).toEqual(['EXTRACTING', 'VALIDATING', 'VALIDATING']);
                 expect(TelemetryImportDelegate).toHaveBeenCalled();
+                expect(mockFileService.copyFile).toHaveBeenCalledTimes(1);
                 done();
             }, (e) => {
                 fail(e);
+            });
+        });
+
+        it('should fail the import when the archive cannot be copied into the working directory', (done) => {
+            // arrange
+            mockFileService.copyFile = jest.fn().mockRejectedValue({ code: 'COPY_FAILED' });
+            mockFileService.createDir = jest.fn().mockImplementation(() => Promise.resolve(undefined));
+            mockZipService.unzip = jest.fn();
+            jest.spyOn(UniqueId, 'generateUniqueId').mockImplementation(() => 'SECRET');
+            // act
+            archiveService.import({
+                objects: [{
+                    type: ArchiveObjectType.TELEMETRY
+                }],
+                filePath: 'file:///some_base_path/some_archive.zip'
+            }).subscribe(() => {}, (e) => {
+                // assert
+                expect(e).toEqual({ code: 'COPY_FAILED' });
+                expect(mockZipService.unzip).not.toHaveBeenCalled();
+                done();
+            }, () => {
+                fail('expected the import to fail');
             });
         });
     });

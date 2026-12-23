@@ -82,6 +82,17 @@ import { GetChildQuestionSetHandler } from '../handlers/get-child-question-set-h
 import { UniqueId } from '../../db/util/unique-id';
 
 
+// Capacitor mode: getDownloadManager() is a shim over capacitor-plugin-downloadmanager
+const mockDownloadManagerEnqueue = jest.fn();
+const mockDownloadManagerQuery = jest.fn();
+jest.mock('capacitor-plugin-downloadmanager', () => ({
+    DownloadManager: {
+        enqueue: (...a: any[]) => mockDownloadManagerEnqueue(...a),
+        query: (...a: any[]) => mockDownloadManagerQuery(...a),
+        remove: jest.fn(),
+        fetchSpeedLog: jest.fn(),
+    }
+}));
 jest.mock('../handlers/search-content-handler');
 jest.mock('../handlers/get-content-details-handler');
 jest.mock('../handlers/get-child-contents-handler');
@@ -1744,6 +1755,11 @@ describe('ContentServiceImpl', () => {
     });
 
     describe('downloadTranscriptFile', () => {
+        beforeEach(() => {
+            mockDownloadManagerEnqueue.mockReset();
+            mockDownloadManagerQuery.mockReset();
+        });
+
         it('should be download file and copy inside internal space If folder is exists', (done) => {
             // arrange
             const transcriptReq = {
@@ -1756,22 +1772,27 @@ describe('ContentServiceImpl', () => {
                 nativeURL: 'sample-native-URL'
             })) as any;
             const data = undefined;
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn(data, { id: 'sample-id' })),
-                query: jest.fn((_, fn) => fn(data, [{
-                    status: DownloadStatus.STATUS_SUCCESSFUL,
-                    localUri: 'http//:sample-path/do_id/fileName'
-                }]))
-            } as any;
-            sbutility.copyFile = jest.fn(((_, __, ___, cb) => { cb(); }));
-            sbutility.rm = jest.fn((_, __, cb, err) => cb(true));
+            mockDownloadManagerEnqueue.mockResolvedValue({ id: 'sample-id' });
+            mockDownloadManagerQuery.mockResolvedValue({ downloads: [{
+                status: DownloadStatus.STATUS_SUCCESSFUL,
+                localUri: 'http//:sample-path/do_id/fileName'
+            }] });
+            mockFileService.copyFile = jest.fn().mockResolvedValue({}) as any;
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true}) as any;
             // act
-            contentService.downloadTranscriptFile(transcriptReq).then(() => {
+            contentService.downloadTranscriptFile(transcriptReq).then(async (path) => {
+                // let the fire-and-forget copyFile -> deleteFolder chain settle
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                expect(path).toBe('http//:sample-path/do_id/fileName');
+                expect(mockFileService.removeRecursively).toHaveBeenCalledWith('http//:sample-path/do_id/fileName');
                 // assert
                 expect(mockFileService.exists).toHaveBeenCalled();
-                expect(window['downloadManager'].enqueue).toHaveBeenCalled();
-                expect(window['downloadManager'].query).toHaveBeenCalled();
-                expect(sbutility.copyFile).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+                    url: 'http//:sample-download-url',
+                    title: 'Transcript-file'
+                }));
+                expect(mockDownloadManagerQuery).toHaveBeenCalledWith({ ids: ['sample-id'] });
+                expect(mockFileService.copyFile).toHaveBeenCalledWith('http//:sample-path/do_id', 'Transcript-file', 'file:///SAMPLE_PATH/transcript/sample-id', 'Transcript-file');
                 done();
             });
         });
@@ -1791,24 +1812,29 @@ describe('ContentServiceImpl', () => {
                 nativeURL: 'sample-native-URL'
             })) as any;
             const data = undefined;
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn(data, { id: 'sample-id' })),
-                query: jest.fn((_, fn) => fn(data, [{
-                    status: DownloadStatus.STATUS_SUCCESSFUL,
-                    localUri: 'http//:sample-path/do_id/fileName'
-                }]))
-            } as any;
-            sbutility.copyFile = jest.fn(((_, __, ___, cb) => { cb(); }));
-            sbutility.rm = jest.fn((_, __, cb, err) => cb(true));
+            mockDownloadManagerEnqueue.mockResolvedValue({ id: 'sample-id' });
+            mockDownloadManagerQuery.mockResolvedValue({ downloads: [{
+                status: DownloadStatus.STATUS_SUCCESSFUL,
+                localUri: 'http//:sample-path/do_id/fileName'
+            }] });
+            mockFileService.copyFile = jest.fn().mockResolvedValue({}) as any;
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true}) as any;
             // act
-            contentService.downloadTranscriptFile(transcriptReq).then(() => {
+            contentService.downloadTranscriptFile(transcriptReq).then(async (path) => {
+                // let the fire-and-forget copyFile -> deleteFolder chain settle
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                expect(path).toBe('http//:sample-path/do_id/fileName');
+                expect(mockFileService.removeRecursively).toHaveBeenCalledWith('http//:sample-path/do_id/fileName');
                 // assert
                 expect(mockFileService.exists).toHaveBeenCalled();
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(1, 'file:///SAMPLE_PATH/transcript', false);
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(2, 'file:///SAMPLE_PATH/transcript/sample-id', false);
-                expect(window['downloadManager'].enqueue).toHaveBeenCalled();
-                expect(window['downloadManager'].query).toHaveBeenCalled();
-                expect(sbutility.copyFile).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+                    url: 'http//:sample-download-url',
+                    title: 'Transcript-file'
+                }));
+                expect(mockDownloadManagerQuery).toHaveBeenCalledWith({ ids: ['sample-id'] });
+                expect(mockFileService.copyFile).toHaveBeenCalledWith('http//:sample-path/do_id', 'Transcript-file', 'file:///SAMPLE_PATH/transcript/sample-id', 'Transcript-file');
                 done();
             });
         });
@@ -1825,13 +1851,14 @@ describe('ContentServiceImpl', () => {
                 nativeURL: 'sample-native-URL'
             })) as any;
             const data = undefined;
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn({err: 'error'}))
-            }as any;
+            mockDownloadManagerEnqueue.mockRejectedValue({err: 'error'});
             // act
-            contentService.downloadTranscriptFile(transcriptReq).catch(() => {
+            contentService.downloadTranscriptFile(transcriptReq).catch((e) => {
                 // assert
+                expect(e).toEqual({err: 'error'});
                 expect(mockFileService.exists).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalled();
+                expect(mockDownloadManagerQuery).not.toHaveBeenCalled();
                 done();
             });
         });
@@ -1851,23 +1878,33 @@ describe('ContentServiceImpl', () => {
                 nativeURL: 'sample-native-URL'
             })) as any;
             const data = undefined;
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn(data, { id: 'sample-id' })),
-                query: jest.fn((_, fn) => fn(data, [{
-                    status: DownloadStatus.STATUS_SUCCESSFUL,
-                    localUri: 'http//:sample-path/do_id/fileName'
-                }]))
-            } as any;
-            sbutility.copyFile = jest.fn(((_, __, ___, ____, err) => { err(true); }));
+            mockDownloadManagerEnqueue.mockResolvedValue({ id: 'sample-id' });
+            mockDownloadManagerQuery.mockResolvedValue({ downloads: [{
+                status: DownloadStatus.STATUS_SUCCESSFUL,
+                localUri: 'http//:sample-path/do_id/fileName'
+            }] });
+            mockFileService.copyFile = jest.fn().mockRejectedValue(true) as any;
+            mockFileService.removeRecursively = jest.fn().mockResolvedValue({success: true}) as any;
+            // A failed copy is logged and does not reject (same as the Cordova branch),
+            // so the temporary download is still cleaned up.
+            const consoleErrorSpy = jest.spyOn(console, 'error').mockImplementation(() => undefined);
             // act
-            contentService.downloadTranscriptFile(transcriptReq).then(() => {
+            contentService.downloadTranscriptFile(transcriptReq).then(async (path) => {
+                await new Promise((resolve) => setTimeout(resolve, 0));
+                expect(path).toBe('http//:sample-path/do_id/fileName');
+                expect(mockFileService.copyFile).toHaveBeenCalled();
+                expect(consoleErrorSpy).toHaveBeenCalledWith(true);
+                expect(mockFileService.removeRecursively).toHaveBeenCalled();
                 // assert
                 expect(mockFileService.exists).toHaveBeenCalled();
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(1, 'file:///SAMPLE_PATH/transcript', false);
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(2, 'file:///SAMPLE_PATH/transcript/sample-id', false);
-                expect(window['downloadManager'].enqueue).toHaveBeenCalled();
-                expect(window['downloadManager'].query).toHaveBeenCalled();
-                expect(sbutility.copyFile).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+                    url: 'http//:sample-download-url',
+                    title: 'Transcript-file'
+                }));
+                expect(mockDownloadManagerQuery).toHaveBeenCalledWith({ ids: ['sample-id'] });
+                expect(mockFileService.copyFile).toHaveBeenCalledWith('http//:sample-path/do_id', 'Transcript-file', 'file:///SAMPLE_PATH/transcript/sample-id', 'Transcript-file');
                 done();
             });
         });
@@ -1887,17 +1924,15 @@ describe('ContentServiceImpl', () => {
                 nativeURL: 'sample-native-URL'
             })) as any;
             const data = undefined;
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn(data, { id: 'sample-id' })),
-                query: jest.fn((_, fn) => fn(data, [{
-                    status: DownloadStatus.STATUS_SUCCESSFUL,
-                    localUri: 'http//:sample-path/do_id/fileName'
-                }]))
-            } as any;
-            sbutility.copyFile = jest.fn(((_, __, ___, cb, err) => { cb(); }));
-            sbutility.rm = jest.fn((_, __, ___, err) => err(true));
+            mockDownloadManagerEnqueue.mockResolvedValue({ id: 'sample-id' });
+            mockDownloadManagerQuery.mockResolvedValue({ downloads: [{
+                status: DownloadStatus.STATUS_SUCCESSFUL,
+                localUri: 'http//:sample-path/do_id/fileName'
+            }] });
+            mockFileService.copyFile = jest.fn().mockResolvedValue({}) as any;
+            mockFileService.removeRecursively = jest.fn().mockRejectedValue(true) as any;
             // NOTE: source fires copyFile().then(() => this.deleteFolder(...)) without a catch, so a failing
-            // rm becomes an unhandled rejection (fatal under Node >= 15). Wrap the real deleteFolder so the
+            // delete becomes an unhandled rejection (fatal under Node >= 15). Wrap the real deleteFolder so the
             // test can observe its rejection without crashing the worker.
             let deleteFolderResult: Promise<any> | undefined;
             const originalDeleteFolder = (contentService as any).deleteFolder.bind(contentService);
@@ -1911,15 +1946,18 @@ describe('ContentServiceImpl', () => {
                 await new Promise((resolve) => setTimeout(resolve, 0));
                 expect(deleteFolderSpy).toHaveBeenCalledWith('http//:sample-path/do_id/fileName');
                 await expect(deleteFolderResult).rejects.toBe(true);
-                expect(sbutility.rm).toHaveBeenCalled();
+                expect(mockFileService.removeRecursively).toHaveBeenCalledWith('http//:sample-path/do_id/fileName');
                 deleteFolderSpy.mockRestore();
                 // assert
                 expect(mockFileService.exists).toHaveBeenCalled();
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(1, 'file:///SAMPLE_PATH/transcript', false);
                 expect(mockFileService.createDir).toHaveBeenNthCalledWith(2, 'file:///SAMPLE_PATH/transcript/sample-id', false);
-                expect(window['downloadManager'].enqueue).toHaveBeenCalled();
-                expect(window['downloadManager'].query).toHaveBeenCalled();
-                expect(sbutility.copyFile).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+                    url: 'http//:sample-download-url',
+                    title: 'Transcript-file'
+                }));
+                expect(mockDownloadManagerQuery).toHaveBeenCalledWith({ ids: ['sample-id'] });
+                expect(mockFileService.copyFile).toHaveBeenCalledWith('http//:sample-path/do_id', 'Transcript-file', 'file:///SAMPLE_PATH/transcript/sample-id', 'Transcript-file');
                 done();
             });
         });

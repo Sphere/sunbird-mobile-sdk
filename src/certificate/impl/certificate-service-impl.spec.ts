@@ -8,6 +8,18 @@ import { CsInjectionTokens } from '../../injection-tokens';
 import { GetPublicKeyHandler } from '../handlers/get-public-key-handler';
 
 jest.mock('../handlers/get-public-key-handler');
+// Capacitor mode: getDownloadManager() is a shim over capacitor-plugin-downloadmanager.
+// Plain wrapper functions so jest.resetAllMocks() in beforeEach doesn't wipe the module mock.
+const mockDownloadManagerEnqueue = jest.fn();
+const mockDownloadManagerQuery = jest.fn();
+jest.mock('capacitor-plugin-downloadmanager', () => ({
+    DownloadManager: {
+        enqueue: (...a: any[]) => mockDownloadManagerEnqueue(...a),
+        query: (...a: any[]) => mockDownloadManagerQuery(...a),
+        remove: () => Promise.resolve({ removed: 0 }),
+        fetchSpeedLog: () => Promise.resolve({}),
+    }
+}));
 // Paths are now resolved through Capacitor Filesystem via FilePathService (unavailable under jsdom).
 // Plain function (not jest.fn) so jest.resetAllMocks() in beforeEach doesn't wipe it.
 jest.mock('../../services/file-path/file-path.service', () => ({
@@ -179,17 +191,25 @@ describe('CertificateServiceImpl', () => {
                     uid: 'sample-uid'
                 }
             } as any));
-            window['downloadManager'] = {
-                enqueue: jest.fn((_, fn) => fn(undefined, { id: 'sample-id' })),
-                query: jest.fn((_, fn) => fn(undefined, [{
-                    status: DownloadStatus.STATUS_SUCCESSFUL,
-                    localUri: 'http//:sample-path/do_id/fileName'
-                }]))
-            } as any;
+            mockDownloadManagerEnqueue.mockResolvedValue({ id: 'sample-id' });
+            mockDownloadManagerQuery.mockResolvedValue({ downloads: [{
+                status: DownloadStatus.STATUS_SUCCESSFUL,
+                localUri: 'http//:sample-path/do_id/fileName'
+            }] });
             mockCsCertificateService.getLegacyCerificateDownloadURI = jest.fn(() => of({ signedUrl: 'url' }));
-            certificateServiceImpl.downloadLegacyeCertificate(request).subscribe(() => {
+            certificateServiceImpl.downloadLegacyeCertificate(request).subscribe((response) => {
                 expect(mockProfileService.getActiveProfileSession).toHaveBeenCalled();
                 expect(mockCsCertificateService.getLegacyCerificateDownloadURI).toHaveBeenCalled();
+                expect(mockDownloadManagerEnqueue).toHaveBeenCalledWith(expect.objectContaining({
+                    url: 'url',
+                    mimeType: 'application/pdf',
+                    destinationInExternalPublicDir: {
+                        dirType: 'Download',
+                        subPath: '/sample-certificate_sample-course-id_sample-uid.pdf'
+                    }
+                }));
+                expect(mockDownloadManagerQuery).toHaveBeenCalledWith({ ids: ['sample-id'] });
+                expect(response).toEqual({ path: 'http//:sample-path/do_id/fileName' });
                 done();
             });
         });

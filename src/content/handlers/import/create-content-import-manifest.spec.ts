@@ -6,9 +6,9 @@ import { ImportContentContext, ContentImportResponse, ContentImportStatus } from
 import { ContentUtil } from '../../util/content-util';
 import { ContentEntry } from '../../db/schema';
 
-declare const sbutility;
-
 describe('CreateContentImportManifest', () => {
+    // manifest is written as a file:// URI into <contentRootDir>/<identifier>/
+    const MANIFEST_DIR = 'file://SAMPLE_DESTINATION_FOLDER/content/sample-id/';
     let createContentImportManifest: CreateContentImportManifest;
     const mockDbService: Partial<DbService> = {};
     const mockDeviceInfo: Partial<DeviceInfo> = {};
@@ -40,7 +40,7 @@ describe('CreateContentImportManifest', () => {
         const request: ImportContentContext = {
             isChildContent: true,
             ecarFilePath: 'SAMPLE_ECAR_FILE_PATH',
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER',
+            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
             contentImportResponseList: contentImportResponse,
             contentIdsToDelete: new Set(['1', '2']),
             identifiers: ['sample-id']
@@ -50,12 +50,13 @@ describe('CreateContentImportManifest', () => {
         );
         jest.spyOn(ContentUtil, 'hasChildren').mockReturnValue(true);
         mockDeviceInfo.getDeviceID = jest.fn(() => 'sample-device');
-        sbutility.writeFile = jest.fn().mockImplementation((_, cb) => { cb(); });
+        mockFileService.writeFile = jest.fn().mockResolvedValue('');
         // act
         createContentImportManifest.execute(request).then(() => {
             // assert
             expect(mockDeviceInfo.getDeviceID).toHaveBeenCalled();
-            expect(sbutility.writeFile).toHaveBeenCalled();
+            expect(mockFileService.writeFile).toHaveBeenCalledWith(
+                MANIFEST_DIR, 'manifest.json', expect.stringContaining('"identifier":"sample-id"'), {});
             done();
         });
     });
@@ -69,7 +70,7 @@ describe('CreateContentImportManifest', () => {
         const request: ImportContentContext = {
             isChildContent: true,
             ecarFilePath: 'SAMPLE_ECAR_FILE_PATH',
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER',
+            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
             contentImportResponseList: contentImportResponse,
             contentIdsToDelete: new Set(['1', '2']),
             identifiers: ['sample-id']
@@ -79,12 +80,13 @@ describe('CreateContentImportManifest', () => {
         );
         jest.spyOn(ContentUtil, 'hasChildren').mockReturnValue(true);
         mockDeviceInfo.getDeviceID = jest.fn(() => 'sample-device');
-        sbutility.writeFile = jest.fn().mockImplementation((_, cb, er) => { er(); });
+        mockFileService.writeFile = jest.fn().mockRejectedValue({code: 'WRITE_FAILED'});
         // act
         createContentImportManifest.execute(request).catch(() => {
             // assert
             expect(mockDeviceInfo.getDeviceID).toHaveBeenCalled();
-            expect(sbutility.writeFile).toHaveBeenCalled();
+            expect(mockFileService.writeFile).toHaveBeenCalledWith(
+                MANIFEST_DIR, 'manifest.json', expect.stringContaining('"identifier":"sample-id"'), {});
             done();
         });
     });
@@ -98,7 +100,7 @@ describe('CreateContentImportManifest', () => {
         const request: ImportContentContext = {
             isChildContent: true,
             ecarFilePath: 'SAMPLE_ECAR_FILE_PATH',
-            destinationFolder: 'SAMPLE_DESTINATION_FOLDER',
+            destinationFolder: 'SAMPLE_DESTINATION_FOLDER/',
             contentImportResponseList: contentImportResponse,
             contentIdsToDelete: new Set(['1', '2']),
             identifiers: ['sample-id']
@@ -108,12 +110,13 @@ describe('CreateContentImportManifest', () => {
         );
         jest.spyOn(ContentUtil, 'hasChildren').mockReturnValue(false);
         mockDeviceInfo.getDeviceID = jest.fn(() => 'sample-device');
-        sbutility.writeFile = jest.fn().mockImplementation((_, cb) => { cb(); });
+        mockFileService.writeFile = jest.fn().mockResolvedValue('');
         // act
         createContentImportManifest.execute(request).then(() => {
             // assert
             expect(mockDeviceInfo.getDeviceID).toHaveBeenCalled();
-            expect(sbutility.writeFile).toHaveBeenCalled();
+            expect(mockFileService.writeFile).toHaveBeenCalledWith(
+                MANIFEST_DIR, 'manifest.json', expect.stringContaining('"identifier":"sample-id"'), {});
             done();
         });
     });
