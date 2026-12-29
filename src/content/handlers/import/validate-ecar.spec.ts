@@ -12,7 +12,8 @@ describe('ValidateEcar', () => {
         readAsText: jest.fn().mockImplementation(() => {
         }),
         removeRecursively: jest.fn().mockImplementation(() => {
-        })
+        }),
+        exists: jest.fn()
     };
     const mockDbService: Partial<DbService> = {};
     const mockAppConfig: Partial<AppConfig> = {};
@@ -34,6 +35,8 @@ describe('ValidateEcar', () => {
         jest.clearAllMocks();
         // FileService.removeRecursively is promise based; source chains .catch() on it
         (mockFileService.removeRecursively as jest.Mock).mockResolvedValue({success: true});
+        // By default hierarchy.json is there, so the handler tries it first (as before PE-18)
+        (mockFileService.exists as jest.Mock).mockResolvedValue({exists: true});
     });
 
     it('should be create an instance of ValidateEcar', () => {
@@ -613,6 +616,32 @@ describe('ValidateEcar', () => {
         expect(val.body.items.map((i) => i.identifier)).toEqual(['do_root', 'do_child']);
         expect(val.body.items[1].visibility).toBe('Parent');
         expect(mockGetContentDetailsHandler.fetchFromDBForAll).toHaveBeenCalledWith('\'do_root\',\'do_child\'');
+    });
+
+    it('should not read hierarchy.json when the package has none (PE-18), and use manifest.json', async () => {
+        // arrange
+        const request: ImportContentContext = {
+            isChildContent: false,
+            ecarFilePath: 'SAMPLE_ECAR_FILE_PATH',
+            tmpLocation: 'SAMPLE_TEMP_LOCATION/',
+            destinationFolder: 'SAMPLE_DESTINATION_FOLDER',
+            contentImportResponseList: [],
+            contentIdsToDelete: new Set(),
+            skippedItemsIdentifier: []
+        };
+        (mockFileService.exists as jest.Mock).mockRejectedValue(new Error('File does not exist'));
+        mockFileService.readAsText = jest.fn((_, fileName) =>
+            fileName === 'manifest.json'
+                ? Promise.resolve('{"ver": "2.0", "archive": {"items": [{"identifier": "do_root", "status": "Live"}]}}')
+                : Promise.reject('NOT_EXPECTED')) as any;
+        (mockGetContentDetailsHandler.fetchFromDBForAll as jest.Mock).mockReturnValue(of([]));
+        // act
+        const val = await validateEcar.execute(request);
+        // assert
+        expect(mockFileService.exists).toHaveBeenCalledWith('SAMPLE_TEMP_LOCATION/hierarchy.json');
+        expect(mockFileService.readAsText).toHaveBeenCalledTimes(1);
+        expect(mockFileService.readAsText).toHaveBeenCalledWith('SAMPLE_TEMP_LOCATION/', 'manifest.json');
+        expect(val.body.items.map((i) => i.identifier)).toEqual(['do_root']);
     });
 
     it('should fall back to manifest.json and remove temp location when no manifest data found', async () => {

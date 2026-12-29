@@ -48,7 +48,7 @@ export class UpdateSizeOnDevice {
                         updateContentModels.push(item);
                     }
                 }));
-                this.updateInDb(updateContentModels);
+                this.updateInDb(updateContentModels).catch((e) => console.error("[UpdateSizeOnDevice] size update rolled back", e));
             }),
             tap(async () =>
                 this.sharedPreferences.putBoolean(ContentKeys.KEY_IS_UPDATE_SIZE_ON_DEVICE_SUCCESSFUL, true).toPromise()
@@ -77,18 +77,24 @@ export class UpdateSizeOnDevice {
 
     private async updateInDb(contentsInDb: ContentEntry.SchemaMap[]) {
         this.dbService.beginTransaction();
-        for (const element of contentsInDb) {
-            const contentInDb = element as ContentEntry.SchemaMap;
-            const identifier = contentInDb[ContentEntry.COLUMN_NAME_IDENTIFIER];
+        try {
+            for (const element of contentsInDb) {
+                const contentInDb = element as ContentEntry.SchemaMap;
+                const identifier = contentInDb[ContentEntry.COLUMN_NAME_IDENTIFIER];
 
-            this.dbService.update({
-                table: ContentEntry.TABLE_NAME,
-                selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
-                selectionArgs: [identifier],
-                modelJson: contentInDb
-            }).toPromise();
+                await this.dbService.update({
+                    table: ContentEntry.TABLE_NAME,
+                    selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
+                    selectionArgs: [identifier],
+                    modelJson: contentInDb
+                }).toPromise();
+            }
+            this.dbService.endTransaction(true);
+        } catch (e) {
+            // Undo the earlier writes of this batch and close the transaction (PE-46).
+            this.dbService.endTransaction(false);
+            throw e;
         }
-        this.dbService.endTransaction(true);
     }
 
     private async getMetaData(fileMapList: any[]) {
@@ -121,7 +127,7 @@ export class UpdateSizeOnDevice {
                         updateContentModels.push(item);
                     }
                 }));
-                this.updateInDb(updateContentModels);
+                this.updateInDb(updateContentModels).catch((e) => console.error("[UpdateSizeOnDevice] size update rolled back", e));
             }),
             tap(async () =>
                 this.sharedPreferences.putBoolean(ContentKeys.KEY_IS_UPDATE_SIZE_ON_DEVICE_SUCCESSFUL, true).toPromise()

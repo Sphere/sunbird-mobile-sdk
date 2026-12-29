@@ -32,8 +32,16 @@ export class DeleteContentHandler {
                     childIdentifiers.push(element.identifier);
                 });
                 const childContentsFromDb: ContentEntry.SchemaMap[] = await this.findAllContentsFromDbWithIdentifiers(childIdentifiers);
-                childContentsFromDb.forEach(async child => {
-                    await this.deleteOrUpdateContent(child, true, isChildContent);
+                // One child at a time, and waited for: deleteOrUpdateContent() now waits for the
+                // folder delete, so the child rows must be queued before getMetaData() below runs.
+                for (const child of childContentsFromDb) {
+                    try {
+                        await this.deleteOrUpdateContent(child, true, isChildContent);
+                    } catch (e) {
+                        // Folder could not be removed and is still there: leave this child as it is.
+                        console.error('[deleteAllChildren] child content not deleted', child[ContentEntry.COLUMN_NAME_IDENTIFIER], e);
+                        continue;
+                    }
                     isUpdateLastModifiedTime = true;
                     const path: string = child[ContentEntry.COLUMN_NAME_PATH]!;
                     if (path && isUpdateLastModifiedTime) {
@@ -48,7 +56,7 @@ export class DeleteContentHandler {
                             }
                         }
                     }
-                });
+                }
             }).catch((err) => {
                 console.log('fileread err', err);
             });
@@ -56,27 +64,33 @@ export class DeleteContentHandler {
         const metaDataList: any = await this.getMetaData(this.fileMapList);
         if (this.updateNewContentModels.length) {
             this.dbService.beginTransaction();
-            // Update existing content in DB
-            for (const e of this.updateNewContentModels) {
-                const newContentModel = e as ContentEntry.SchemaMap;
-                const identifier = newContentModel[ContentEntry.COLUMN_NAME_IDENTIFIER];
+            try {
+                // Update existing content in DB
+                for (const e of this.updateNewContentModels) {
+                    const newContentModel = e as ContentEntry.SchemaMap;
+                    const identifier = newContentModel[ContentEntry.COLUMN_NAME_IDENTIFIER];
 
-                let size = 0;
-                if (metaDataList) {
-                    size = metaDataList[identifier] ? metaDataList[identifier].size : 0;
-                    // metaDataList[identifier].lastModifiedTime
+                    let size = 0;
+                    if (metaDataList) {
+                        size = metaDataList[identifier] ? metaDataList[identifier].size : 0;
+                        // metaDataList[identifier].lastModifiedTime
+                    }
+                    newContentModel[ContentEntry.COLUMN_NAME_SIZE_ON_DEVICE] = size;
+
+                    await this.dbService.update({
+                        table: ContentEntry.TABLE_NAME,
+                        selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
+                        selectionArgs: [identifier],
+                        modelJson: newContentModel
+                    }).toPromise();
+
                 }
-                newContentModel[ContentEntry.COLUMN_NAME_SIZE_ON_DEVICE] = size;
-
-                await this.dbService.update({
-                    table: ContentEntry.TABLE_NAME,
-                    selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
-                    selectionArgs: [identifier],
-                    modelJson: newContentModel
-                }).toPromise();
-
+                this.dbService.endTransaction(true);
+            } catch (e) {
+                // Undo the earlier writes of this batch and close the transaction (PE-46).
+                this.dbService.endTransaction(false);
+                throw e;
             }
-            this.dbService.endTransaction(true);
         }
     }
 
@@ -132,7 +146,9 @@ export class DeleteContentHandler {
                     appIcon = localContentData.appIcon ? FileUtil.getFileName(localContentData.appIcon) : '';
                     itemSetPreviewUrl = localContentData.itemSetPreviewUrl ? FileUtil.getFileName(localContentData.itemSetPreviewUrl) : '';
                 }
-                this.rm(ContentUtil.getBasePath(path), [appIcon, itemSetPreviewUrl].join(':'));
+                // Wait for the folder delete (PE-54): if the folder is still there, stop here so the
+                // row is not marked as deleted while its files stay on the phone.
+                await this.rm(ContentUtil.getBasePath(path), [appIcon, itemSetPreviewUrl].join(':'));
             }
             contentInDb[ContentEntry.COLUMN_NAME_VISIBILITY] = visibility;
             contentInDb[ContentEntry.COLUMN_NAME_REF_COUNT] = ContentUtil.addOrUpdateRefCount(refCount);
@@ -171,12 +187,18 @@ export class DeleteContentHandler {
         // Native rm(dir, skip) does skip.equals(child.getName()) with no split on ':' —
         // since callers always pass a colon-joined pair, it never matches a real single
         // filename, so this has always behaved as a plain recursive delete in practice.
+        const folderUri = Path.ensureFileUri(directoryPath);
         try {
-            await this.fileService.removeRecursively(Path.ensureFileUri(directoryPath));
+            await this.fileService.removeRecursively(folderUri);
             return true;
         } catch (xc) {
-            console.error(xc);
-            return Promise.reject(false);
+            // A folder that is already gone is the end state we want, not a failure.
+            const stillThere = await this.fileService.exists(folderUri).then((r) => !!r && r.exists, () => false);
+            if (!stillThere) {
+                return true;
+            }
+            console.error('[DeleteContentHandler] content folder could not be removed', folderUri, xc);
+            throw new Error(`Content folder could not be removed: ${folderUri}`);
         }
     }
 

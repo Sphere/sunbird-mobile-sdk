@@ -457,7 +457,13 @@ export class ProfileServiceImpl implements ProfileService {
                                     ...profile,
                                     handle: serverProfile.firstName + (serverProfile.lastName ? ' ' + serverProfile.lastName : ''),
                                     serverProfile
-                                }))
+                                })),
+                                // No server details and nothing cached (offline, or the call is blocked):
+                                // return the locally saved profile instead of failing (PE-01 part 2).
+                                catchError((e) => {
+                                    console.warn('[ProfileService] server profile details unavailable, using the local profile', e);
+                                    return of(profile);
+                                })
                             );
                         }
 

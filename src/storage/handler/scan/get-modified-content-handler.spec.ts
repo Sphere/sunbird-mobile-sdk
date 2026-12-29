@@ -3,6 +3,7 @@ import { FileService } from '../../../util/file/def/file-service';
 import { DbService } from '../../..';
 import { ScanContentContext } from '../../def/scan-requests';
 import { of } from 'rxjs';
+import * as platformUtil from '../../../util/platform/platform-util';
 
 describe('GetModifiedContentHandler', () => {
     let getModifiedContentHandler: GetModifiedContentHandler;
@@ -193,6 +194,27 @@ describe('GetModifiedContentHandler', () => {
         getModifiedContentHandler.execute(request).subscribe((result) => {
             expect(result.deletedIdentifiers).toEqual(['do_actually_removed_content']);
             done();
+        });
+    });
+    describe('on iOS (PE-17)', () => {
+        afterEach(() => jest.restoreAllMocks());
+
+        const listOn = (storagePath: string, done: jest.DoneCallback, expected: string) => {
+            jest.spyOn(platformUtil, 'getPlatform').mockReturnValue('ios');
+            (mockDbService.execute as jest.Mock) = jest.fn().mockReturnValue(of([]));
+            (mockFileService.listDir as jest.Mock) = jest.fn().mockResolvedValue([]);
+            getModifiedContentHandler.execute({ currentStoragePath: storagePath }).subscribe(() => {
+                expect(mockFileService.listDir).toHaveBeenCalledWith(expected);
+                done();
+            });
+        };
+
+        it('[positive] does not add a second file:// when the path already has one', (done) => {
+            listOn('file:///var/mobile/Documents/', done, 'file:///var/mobile/Documents/content/');
+        });
+
+        it('[positive] still adds file:// when the path has none', (done) => {
+            listOn('/var/mobile/Documents/', done, 'file:///var/mobile/Documents/content/');
         });
     });
 });

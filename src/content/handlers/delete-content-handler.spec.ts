@@ -412,6 +412,47 @@ describe('DeleteContentHandler', () => {
                 done();
             });
         });
+            describe('when the content folder cannot be removed (PE-54)', () => {
+            const spine = (): ContentEntry.SchemaMap => ({
+                identifier: 'IDENTIFIER',
+                server_data: 'SERVER_DATA',
+                local_data: '{"appIcon": "sample-app-icon"}',
+                mime_type: MimeType.ECAR,
+                manifest_version: 'MAINFEST_VERSION',
+                content_type: 'CONTENT_TYPE',
+                ref_count: 2,
+                visibility: '',
+                path: '/sample-path',
+                size_on_device: 2,
+                primary_category: 'textbook'
+            });
+
+            it('[negative] rejects and leaves the row as it is when the folder is still there', async () => {
+                mockFileService.removeRecursively = jest.fn().mockRejectedValue(new Error('locked'));
+                mockFileService.exists = jest.fn().mockResolvedValue({exists: true});
+                mockDbService.update = jest.fn(() => of(1));
+                const row = spine();
+
+                await expect(deleteContentHandler.deleteOrUpdateContent(row, false, false)).rejects.toThrow('could not be removed');
+
+                expect(mockFileService.exists).toHaveBeenCalledWith('file:///sample-path');
+                expect(mockDbService.update).not.toHaveBeenCalled();
+                expect(row.content_state).toBeUndefined();
+            });
+
+            it('[positive] carries on and marks the row deleted when the folder is already gone', async () => {
+                mockFileService.removeRecursively = jest.fn().mockRejectedValue(new Error('not found'));
+                mockFileService.exists = jest.fn().mockRejectedValue(new Error('does not exist'));
+                mockDbService.update = jest.fn(() => of(1));
+                const row = spine();
+
+                await deleteContentHandler.deleteOrUpdateContent(row, false, false);
+
+                expect(mockDbService.update).toHaveBeenCalledTimes(1);
+                expect(row.content_state).toBe(State.ONLY_SPINE.valueOf());
+                expect(row.size_on_device).toBe(0);
+            });
+        });
     });
 
 });

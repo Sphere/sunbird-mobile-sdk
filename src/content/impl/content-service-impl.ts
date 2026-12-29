@@ -107,6 +107,7 @@ import { QuestionSetFileReadHandler } from '../handlers/question-set-file-read-h
 import { GetChildQuestionSetHandler } from '../handlers/get-child-question-set-handler'
 import { FilePaths } from "../../services/file-path/file-path.enum";
 import { FilePathService } from '../../services/file-path/file-path.service';
+import { Path } from '../../util/file/util/path';
 import {getDownloadManager} from '../../util/download/impl/download-manager';
 import {EnqueuedEntry, EnqueueRequest} from '../../util/download/def/download-manager-api';
 
@@ -174,6 +175,8 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
 
     onInit(): Observable<undefined> {
         this.downloadService.registerOnDownloadCompleteDelegate(this);
+        // Best effort, in the background: never blocks or fails start-up.
+        this.removeLeftoverDownloadArchives().catch(() => undefined);
 
         return combineLatest([
             this.handleContentDeleteRequestSetChanges(),
@@ -283,16 +286,25 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
             for (const contentDelete of contentDeleteRequest.contentDeleteList) {
                 const contentInDb = await this.getContentDetailsHandler.fetchFromDB(contentDelete.contentId).toPromise();
                 if (contentInDb) {
-                    contentDeleteResponse.push({
-                        identifier: contentDelete.contentId,
-                        status: ContentDeleteStatus.DELETED_SUCCESSFULLY
-                    });
+                    try {
+                        if (ContentUtil.hasChildren(contentInDb[ContentEntry.COLUMN_NAME_LOCAL_DATA])) {
+                            await deleteContentHandler.deleteAllChildren(contentInDb, contentDelete.isChildContent);
+                        }
 
-                    if (ContentUtil.hasChildren(contentInDb[ContentEntry.COLUMN_NAME_LOCAL_DATA])) {
-                        await deleteContentHandler.deleteAllChildren(contentInDb, contentDelete.isChildContent);
+                        await deleteContentHandler.deleteOrUpdateContent(contentInDb, false, contentDelete.isChildContent);
+                        contentDeleteResponse.push({
+                            identifier: contentDelete.contentId,
+                            status: ContentDeleteStatus.DELETED_SUCCESSFULLY
+                        });
+                    } catch (e) {
+                        // The content folder could not be removed (PE-54). Report it with the status the
+                        // app already treats as "delete failed", and go on with the other items.
+                        console.error('[deleteContent] content not deleted', contentDelete.contentId, e);
+                        contentDeleteResponse.push({
+                            identifier: contentDelete.contentId,
+                            status: ContentDeleteStatus.NOT_FOUND
+                        });
                     }
-
-                    await deleteContentHandler.deleteOrUpdateContent(contentInDb, false, contentDelete.isChildContent);
                 } else {
                     contentDeleteResponse.push({
                         identifier: contentDelete.contentId,
@@ -817,6 +829,40 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
         );
     }
 
+    /** Deletes one downloaded archive (.ecar). Never throws: a file left behind only costs space. */
+    private async deleteDownloadedArchive(filePath?: string): Promise<void> {
+        if (!filePath) {
+            return;
+        }
+        try {
+            await this.fileService.removeFile(Path.ensureFileUri(filePath));
+        } catch (e) {
+            console.warn('[ContentService] downloaded archive not deleted', filePath, e);
+        }
+    }
+
+    /**
+     * Archives left in the Download folder by earlier versions, which never deleted them (PE-36).
+     * Skips the archive of any download still in the queue: its import may not have run yet.
+     */
+    private async removeLeftoverDownloadArchives(): Promise<void> {
+        const storagePath = getPlatform() === 'ios' ? FilePaths.DOCUMENTS : FilePaths.EXTERNAL;
+        const downloadFolder = Path.ensureFileUri(await FilePathService.getFilePath(storagePath)).replace(/\/?$/, '/') + 'Download/';
+        const queued = await this.downloadService.getActiveDownloadRequests().pipe(take(1)).toPromise() || [];
+        const keep = new Set<string>(queued.map((r) => r.filename).filter((name) => !!name));
+        let entries: { isFile: boolean; name: string; fullPath: string }[];
+        try {
+            entries = await this.fileService.listDir(downloadFolder);
+        } catch {
+            return; // no Download folder yet
+        }
+        for (const entry of entries) {
+            if (entry.isFile && entry.name.toLowerCase().endsWith('.ecar') && !keep.has(entry.name)) {
+                await this.deleteDownloadedArchive(entry.fullPath);
+            }
+        }
+    }
+
     onDownloadCompletion(request: ContentDownloadRequest): Observable<undefined> {
         const importEcarRequest: EcarImportRequest = {
             isChildContent: request.isChildContent!,
@@ -827,6 +873,9 @@ export class ContentServiceImpl implements ContentService, DownloadCompleteDeleg
             identifier: request.identifier
         };
         return this.importEcar(importEcarRequest).pipe(
+            // The archive has been unpacked (or could not be): it is not needed any more (PE-36).
+            // A failed import is downloaded again on retry, so the old archive would only take space.
+            mergeMap((result) => from(this.deleteDownloadedArchive(request.downloadedFilePath)).pipe(mapTo(result))),
             mergeMap(() =>
                 // TODO
                 // @ts-ignore

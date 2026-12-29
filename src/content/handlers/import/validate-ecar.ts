@@ -17,10 +17,21 @@ export class ValidateEcar {
                 private getContentDetailsHandler: GetContentDetailsHandler) {
     }
 
+    private fileExists(folder: string, fileName: string): Promise<boolean> {
+        // Same join as FileService.readAsText(); exists() rejects when the file is missing.
+        const path = `${folder.replace(/\/$/, '')}/${fileName}`;
+        return this.fileService.exists(path).then((r) => !!r && r.exists, () => false);
+    }
+
     public async execute(importContext: ImportContentContext): Promise<Response> {
         const response: Response = new Response();
         let data;
         try{
+            // Most packages have no hierarchy.json. Check first, so a missing file is not read
+            // and logged as "Error reading file as text" on every download (PE-18).
+            if (!(await this.fileExists(importContext.tmpLocation!, FileName.HIERARCHY.valueOf()))) {
+                throw new Error('no hierarchy.json');
+            }
             data = await this.fileService.readAsText(importContext.tmpLocation!, FileName.HIERARCHY.valueOf());
 
             if(data){

@@ -1040,6 +1040,69 @@ describe('ContentServiceImpl', () => {
         });
     });
 
+    describe('downloaded archives (PE-36)', () => {
+        const downloadRequest = (): ContentDownloadRequest => ({
+            identifier: 'do_1',
+            downloadUrl: '',
+            mimeType: '',
+            destinationFolder: 'file:///SAMPLE_PATH/',
+            filename: 'do_1.ecar',
+            downloadedFilePath: 'file:///SAMPLE_PATH/Download/do_1.ecar'
+        } as ContentDownloadRequest);
+
+        beforeEach(() => {
+            mockDownloadService.cancel = jest.fn(() => of(undefined));
+        });
+
+        it('[positive] deletes the archive after the import, then clears the download', (done) => {
+            jest.spyOn(contentService, 'importEcar').mockReturnValue(of([{identifier: 'do_1', status: 100}]) as any);
+            mockFileService.removeFile = jest.fn().mockResolvedValue({success: true});
+            contentService.onDownloadCompletion(downloadRequest()).subscribe(() => {
+                expect(mockFileService.removeFile).toHaveBeenCalledWith('file:///SAMPLE_PATH/Download/do_1.ecar');
+                expect((mockFileService.removeFile as jest.Mock).mock.invocationCallOrder[0])
+                    .toBeLessThan((mockDownloadService.cancel as jest.Mock).mock.invocationCallOrder[0]);
+                done();
+            });
+        });
+
+        it('[negative] still clears the download when the archive cannot be deleted', (done) => {
+            jest.spyOn(contentService, 'importEcar').mockReturnValue(of([{identifier: '', status: -1}]) as any);
+            mockFileService.removeFile = jest.fn().mockRejectedValue(new Error('busy'));
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+            contentService.onDownloadCompletion(downloadRequest()).subscribe(() => {
+                expect(mockDownloadService.cancel).toHaveBeenCalledWith({identifier: 'do_1'}, false);
+                warn.mockRestore();
+                done();
+            });
+        });
+
+        it('[positive] removes leftover archives at start-up but keeps queued ones and other files', async () => {
+            mockDownloadService.getActiveDownloadRequests = jest.fn(() => of([{filename: 'queued.ecar'}] as any));
+            mockFileService.listDir = jest.fn().mockResolvedValue([
+                {isFile: true, name: 'old.ecar', fullPath: 'file:///SAMPLE_PATH/Download/old.ecar'},
+                {isFile: true, name: 'queued.ecar', fullPath: 'file:///SAMPLE_PATH/Download/queued.ecar'},
+                {isFile: true, name: 'notes.pdf', fullPath: 'file:///SAMPLE_PATH/Download/notes.pdf'},
+                {isFile: false, name: 'dir.ecar', fullPath: 'file:///SAMPLE_PATH/Download/dir.ecar'}
+            ]);
+            mockFileService.removeFile = jest.fn().mockResolvedValue({success: true});
+
+            await (contentService as any).removeLeftoverDownloadArchives();
+
+            expect(mockFileService.listDir).toHaveBeenCalledWith('file:///SAMPLE_PATH/Download/');
+            expect(mockFileService.removeFile).toHaveBeenCalledTimes(1);
+            expect(mockFileService.removeFile).toHaveBeenCalledWith('file:///SAMPLE_PATH/Download/old.ecar');
+        });
+
+        it('[negative] does nothing when there is no Download folder yet', async () => {
+            mockDownloadService.getActiveDownloadRequests = jest.fn(() => of([]));
+            mockFileService.listDir = jest.fn().mockRejectedValue(new Error('does not exist'));
+            mockFileService.removeFile = jest.fn();
+
+            await expect((contentService as any).removeLeftoverDownloadArchives()).resolves.toBeUndefined();
+            expect(mockFileService.removeFile).not.toHaveBeenCalled();
+        });
+    });
+
     describe('getContents', () => {
         it('should get all content by invoked getContents()', (done) => {
             // arrange

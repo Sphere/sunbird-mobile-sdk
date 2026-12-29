@@ -4,7 +4,7 @@ import { QueryBuilder } from '../util/query-builder';
 import { injectable, inject } from 'inversify';
 import { SdkConfig } from '../../sdk-config';
 import { InjectionTokens } from '../../injection-tokens';
-import { Observable, from, of } from 'rxjs';
+import { Observable, from, throwError } from 'rxjs';
 import { map } from 'rxjs/operators';
 import { CapacitorSQLite } from '@capacitor-community/sqlite';
 import { SharedPreferences } from '../../util/shared-preferences';
@@ -157,21 +157,27 @@ export class DbServiceCapacitorImpl extends DbService {
         ).pipe(map(() => undefined));
     }
 
+    // The plugin runs calls in the order they are made, so the begin/commit/rollback calls stay in
+    // step with the writes between them. A failure is logged, not left as an unhandled rejection (PE-46).
     beginTransaction(): void {
-        this.db.beginTransaction({ database: this.dbName });
+        this.db.beginTransaction({ database: this.dbName })
+            .catch((e) => console.error('[DbServiceCapacitorImpl] beginTransaction failed', e));
     }
 
     endTransaction(isOperationSuccessful: boolean): void {
         if (isOperationSuccessful) {
-            this.db.commitTransaction({ database: this.dbName });
+            this.db.commitTransaction({ database: this.dbName })
+                .catch((e) => console.error('[DbServiceCapacitorImpl] commitTransaction failed', e));
         } else {
-            this.db.rollbackTransaction({ database: this.dbName });
+            this.db.rollbackTransaction({ database: this.dbName })
+                .catch((e) => console.error('[DbServiceCapacitorImpl] rollbackTransaction failed', e));
         }
     }
 
     copyDatabase(destination: string): Observable<boolean> {
-        // @capacitor-community/sqlite v7 has no direct copyDatabase API
-        return of(true);
+        // @capacitor-community/sqlite has no API to copy the database to a path. Report that
+        // instead of claiming success (PE-47); the app does not use profile export.
+        return throwError(new Error(`copyDatabase is not supported on Capacitor (destination: ${destination})`));
     }
 
     async open(dbFilePath: string): Promise<undefined> {
@@ -187,7 +193,10 @@ export class DbServiceCapacitorImpl extends DbService {
             });
             await this.db.open({ database: name });
         } catch (e) {
+            // Pass the error on (PE-47): callers then fail clearly instead of reading an unopened database.
             console.warn('[DbServiceCapacitorImpl] open external db error', e);
+            this.externalDbName = null;
+            throw e;
         }
         return undefined;
     }

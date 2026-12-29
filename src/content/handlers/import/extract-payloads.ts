@@ -325,26 +325,32 @@ export class ExtractPayloads {
         updateNewContentModels = (updateNewContentModels && updateNewContentModels.length) ? this.filterQuestionSetContent(updateNewContentModels) : updateNewContentModels;
         if (insertNewContentModels.length || updateNewContentModels.length) {
             this.dbService.beginTransaction();
-            // Insert into DB
-            for (const e of insertNewContentModels) {
-                const newContentModel = e as ContentEntry.SchemaMap;
-                await this.dbService.insert({
-                    table: ContentEntry.TABLE_NAME,
-                    modelJson: newContentModel
-                }).toPromise();
-            }
+            try {
+                // Insert into DB
+                for (const e of insertNewContentModels) {
+                    const newContentModel = e as ContentEntry.SchemaMap;
+                    await this.dbService.insert({
+                        table: ContentEntry.TABLE_NAME,
+                        modelJson: newContentModel
+                    }).toPromise();
+                }
 
-            // Update existing content in DB
-            for (const e of updateNewContentModels) {
-                const newContentModel = e as ContentEntry.SchemaMap;
-                await this.dbService.update({
-                    table: ContentEntry.TABLE_NAME,
-                    selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
-                    selectionArgs: [newContentModel[ContentEntry.COLUMN_NAME_IDENTIFIER]],
-                    modelJson: newContentModel
-                }).toPromise();
+                // Update existing content in DB
+                for (const e of updateNewContentModels) {
+                    const newContentModel = e as ContentEntry.SchemaMap;
+                    await this.dbService.update({
+                        table: ContentEntry.TABLE_NAME,
+                        selection: `${ContentEntry.COLUMN_NAME_IDENTIFIER} = ?`,
+                        selectionArgs: [newContentModel[ContentEntry.COLUMN_NAME_IDENTIFIER]],
+                        modelJson: newContentModel
+                    }).toPromise();
+                }
+                this.dbService.endTransaction(true);
+            } catch (e) {
+                // Undo the earlier writes of this batch and close the transaction (PE-46).
+                this.dbService.endTransaction(false);
+                throw e;
             }
-            this.dbService.endTransaction(true);
         }
         if (updateSize) {
             new UpdateSizeOnDevice(this.dbService, this.sharedPreferences, this.fileService).execute();

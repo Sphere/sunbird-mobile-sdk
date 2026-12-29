@@ -7,6 +7,7 @@ import {ArrayUtil} from '../../../util/array-util';
 import {defer, Observable} from 'rxjs';
 import {map, mapTo} from 'rxjs/operators';
 import { getPlatform } from '../../../util/platform/platform-util';
+import { Path } from '../../../util/file/util/path';
 
 export class GetModifiedContentHandler {
     constructor(private fileService: FileService,
@@ -19,8 +20,9 @@ export class GetModifiedContentHandler {
             const dbContentIdentifiers = await this.getContentsInDb();
             if (context.currentStoragePath) {
                 let destination = ContentUtil.getContentRootDir(context.currentStoragePath).concat('/');
-                if(getPlatform() === "ios") {
-                    destination = "file://"+destination;
+                if (getPlatform() === "ios") {
+                    // Under Capacitor the path can already start with file:/// (PE-17): add it only when missing.
+                    destination = Path.ensureFileUri(destination);
                 }
                 const folderList = await this.getFolderList(destination);
                 if (folderList === null) {

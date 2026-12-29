@@ -36,7 +36,7 @@ import {CachedItemStore, KeyValueStore} from '../../key-value-store';
 import {Channel, FrameworkService} from '../../framework';
 import {FileService} from '../../util/file/def/file-service';
 import {CsInjectionTokens, InjectionTokens} from '../../injection-tokens';
-import {Observable, of} from 'rxjs';
+import {Observable, of, throwError} from 'rxjs';
 import {ProfileEntry} from '../db/schema';
 import {AuthService} from '../../auth';
 import {TenantInfo} from '../def/tenant-info';
@@ -911,6 +911,28 @@ describe.only('ProfileServiceImpl', () => {
                 expect(res.uid).toEqual('SAMPLE_UID');
                 done();
             });
+        });
+    });
+
+    describe('getActiveSessionProfile() when the server details are unavailable (PE-01 part 2)', () => {
+        it('[positive] returns the locally saved profile instead of failing', (done) => {
+            const request = {requiredFields: []} as Pick<ServerProfileDetailsRequest, 'requiredFields'>;
+            mockDbService.read = jest.fn().mockImplementation(() => of([{
+                [ProfileEntry.COLUMN_NAME_UID]: 'SAMPLE_UID',
+                [ProfileEntry.COLUMN_NAME_SOURCE]: ProfileSource.SERVER,
+                [ProfileEntry.COLUMN_NAME_HANDLE]: 'Local name'
+            }]));
+            spyOn(profileService, 'getActiveProfileSession').and.returnValue(of({uid: 'SAMPLE_UID'}));
+            spyOn(profileService, 'getServerProfilesDetails').and.returnValue(throwError(new Error('offline, nothing cached')));
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+
+            profileService.getActiveSessionProfile(request).subscribe((res) => {
+                expect(res.uid).toEqual('SAMPLE_UID');
+                expect(res.handle).toEqual('Local name');
+                expect(res.serverProfile).toBeUndefined();
+                warn.mockRestore();
+                done();
+            }, (e) => done.fail(e));
         });
     });
 

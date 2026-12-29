@@ -228,4 +228,40 @@ describe('DbServiceCapacitorImpl', () => {
             expect(CapacitorSQLite.rollbackTransaction).toHaveBeenCalledWith({ database: 'GenieServices' });
         });
     });
+    describe('transaction failures (PE-46)', () => {
+        it('[negative] logs a failed commit instead of leaving an unhandled rejection', async () => {
+            const err = jest.spyOn(console, 'error').mockImplementation(() => undefined);
+            (CapacitorSQLite.commitTransaction as jest.Mock).mockRejectedValueOnce(new Error('no transaction'));
+            service.endTransaction(true);
+            await new Promise((r) => setTimeout(r, 0));
+            expect(err).toHaveBeenCalledWith('[DbServiceCapacitorImpl] commitTransaction failed', expect.any(Error));
+            err.mockRestore();
+        });
+    });
+
+    describe('copyDatabase / open (PE-47)', () => {
+        it('[negative] copyDatabase reports that it is not supported instead of claiming success', (done) => {
+            service.copyDatabase('/sdcard/export.db').subscribe({
+                next: () => done.fail('should not succeed'),
+                error: (e) => {
+                    expect(e.message).toContain('not supported');
+                    done();
+                }
+            });
+        });
+
+        it('[negative] open passes a failure on and forgets the external database', async () => {
+            const warn = jest.spyOn(console, 'warn').mockImplementation(() => undefined);
+            (CapacitorSQLite.open as jest.Mock).mockRejectedValueOnce(new Error('cannot open'));
+            await expect(service.open('/sdcard/profile.db')).rejects.toThrow('cannot open');
+            expect((service as any).externalDbName).toBeNull();
+            warn.mockRestore();
+        });
+
+        it('[positive] open sets the external database for later reads', async () => {
+            await service.open('/sdcard/profile.db');
+            expect(CapacitorSQLite.open).toHaveBeenCalledWith({ database: 'profile' });
+            expect((service as any).externalDbName).toBe('profile');
+        });
+    });
 });
