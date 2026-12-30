@@ -23,6 +23,7 @@ import {PageAssembleService, PageServiceConfig} from './page';
 import {PageAssembleServiceImpl} from './page/impl/page-assemble-service-impl';
 import {SharedPreferencesCapacitorImpl} from './util/shared-preferences/impl/shared-preferences-capacitor-impl';
 import {FileServiceImpl} from './util/file/impl/file-service-impl';
+import {useNativeHttpAdapter} from './api/util/cs-native-http-adapter';
 import {ProfileSyllabusMigration} from './db/migrations/profile-syllabus-migration';
 import {GroupProfileMigration} from './db/migrations/group-profile-migration';
 import {MillisecondsToSecondsMigration} from './db/migrations/milliseconds-to-seconds-migration';
@@ -402,6 +403,9 @@ export class SunbirdSdk {
         this._container.bind<CertificateService>(InjectionTokens.CERTIFICATE_SERVICE).to(CertificateServiceImpl).inSingletonScope();
 
         const sharedPreferences = this.sharedPreferences;
+
+        // client-services requests go native, as they did with its Cordova adapter (no WebView CORS)
+        useNativeHttpAdapter(CsModule.instance);
 
         await CsModule.instance.init({
                 core: {
